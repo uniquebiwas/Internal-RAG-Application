@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI & RAG Configuration – Enterprise RAG</title>
+  <link rel="stylesheet" href="/assets/css/styles.css?v=responsive-1">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo-badge">AI</div>
+        <div>
+          <div class="sidebar-title">Enterprise RAG</div>
+          <div class="sidebar-subtitle">Administration Portal</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a href="/admin/index.html" class="nav-item">📊 Overview</a>
+        <a href="/admin/documents.html" class="nav-item">📄 Documents</a>
+        <a href="/admin/users.html" class="nav-item">👥 Users & Roles</a>
+        <a href="/admin/ai-settings.html" class="nav-item active">⚙️ AI Configuration</a>
+        <a href="/admin/audit.html" class="nav-item">🛡️ Audit Logs</a>
+        <div style="height: 1px; background: #1e293b; margin: 8px 0;"></div>
+        <a href="/chat" class="nav-item">💬 Switch to User Chat</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-profile">
+          <div class="user-avatar" id="user-profile-avatar">AD</div>
+          <div class="user-meta">
+            <div class="name" id="user-profile-name">Admin User</div>
+            <div class="role" id="user-profile-role">ADMINISTRATOR</div>
+          </div>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="logout-btn" title="Logout">🚪</button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <h1 class="topbar-title">AI Engine & RAG Parameters</h1>
+        <div class="topbar-actions">
+          <button class="btn btn-secondary btn-sm" id="test-conn-btn">⚡ Test Connection</button>
+          <button class="btn btn-primary btn-sm" id="save-config-btn">💾 Save Settings</button>
+        </div>
+      </header>
+
+      <main class="content-area">
+        <div id="test-result-banner" style="display: none; margin-bottom: 20px; padding: 12px 16px; border-radius: 8px;"></div>
+
+        <form id="ai-config-form">
+          <div class="ai-settings-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px;">
+            <!-- Left Column: LLM Settings -->
+            <div class="card">
+              <h2 style="font-size: 15px; font-weight: 600; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 8px;">
+                🤖 Large Language Model (LLM)
+              </h2>
+
+              <div class="form-group">
+                <label class="form-label">LLM Provider</label>
+                <select id="cfg-llm-provider" class="form-control">
+                  <option value="gemini">Google Gemini (Gemini Flash / Pro)</option>
+                  <option value="openai">OpenAI / OpenAI-Compatible (vLLM, Azure, etc.)</option>
+                  <option value="ollama">Ollama (Locally Hosted)</option>
+                  <option value="custom_http">Custom HTTP Endpoint</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Model Name</label>
+                <input type="text" id="cfg-llm-model" class="form-control" placeholder="e.g. gpt-4o-mini, llama3:8b">
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">API Base URL</label>
+                <input type="text" id="cfg-llm-base" class="form-control" placeholder="https://api.openai.com/v1 or http://localhost:11434">
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">API Key</label>
+                <input type="password" id="cfg-llm-key" class="form-control" placeholder="Enter key (leave blank to keep existing)">
+                <small id="cfg-llm-key-masked" style="font-size: 11px; color: var(--text-muted); margin-top: 2px;"></small>
+              </div>
+
+              <div class="form-group">
+                <div style="display: flex; justify-content: space-between;">
+                  <label class="form-label">Temperature: <span id="temp-val">0.0</span></label>
+                </div>
+                <input type="range" id="cfg-temperature" min="0" max="1" step="0.05" class="form-control" value="0">
+                <small style="color: var(--text-muted); font-size: 11px;">0.0 is recommended for deterministic, grounded enterprise RAG.</small>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Maximum Output Tokens</label>
+                <input type="number" id="cfg-max-tokens" class="form-control" min="64" max="4096" value="1024">
+              </div>
+            </div>
+
+            <!-- Right Column: Embedding & Retrieval -->
+            <div class="card">
+              <h2 style="font-size: 15px; font-weight: 600; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 8px;">
+                🔍 Embeddings & Vector Search
+              </h2>
+
+              <div class="form-group">
+                <label class="form-label">Embedding Provider</label>
+                <select id="cfg-emb-provider" class="form-control">
+                  <option value="sentence_transformers">Sentence Transformers (Local / ONNX)</option>
+                  <option value="openai">OpenAI Embeddings API</option>
+                  <option value="ollama">Ollama Embeddings</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Embedding Model</label>
+                <input type="text" id="cfg-emb-model" class="form-control" placeholder="e.g. all-MiniLM-L6-v2">
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Vector Dimension</label>
+                <input type="number" id="cfg-emb-dim" class="form-control" value="384">
+              </div>
+
+              <div class="ai-parameter-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                <div class="form-group">
+                  <label class="form-label">Chunk Size (Tokens)</label>
+                  <input type="number" id="cfg-chunk-size" class="form-control" value="800">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Chunk Overlap (Tokens)</label>
+                  <input type="number" id="cfg-chunk-overlap" class="form-control" value="150">
+                </div>
+              </div>
+
+              <div class="ai-parameter-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                <div class="form-group">
+                  <label class="form-label">Top-K Retrieved</label>
+                  <input type="number" id="cfg-top-k" class="form-control" min="1" max="25" value="5">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Similarity Threshold</label>
+                  <input type="number" id="cfg-threshold" class="form-control" min="0" max="1" step="0.05" value="0.55">
+                </div>
+              </div>
+
+              <div class="form-group" style="flex-direction: row; align-items: center; gap: 8px; margin-top: 8px;">
+                <input type="checkbox" id="cfg-hybrid" checked>
+                <label for="cfg-hybrid" class="form-label" style="margin: 0; cursor: pointer;">
+                  Enable Hybrid Search (Keyword + Vector similarity fusion)
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Full Width: System Prompt Grounding -->
+          <div class="card" style="margin-top: 24px;">
+            <h2 style="font-size: 15px; font-weight: 600; margin-bottom: 12px;">
+              🛡️ System Grounding Prompt (Zero Hallucination Guardrail)
+            </h2>
+            <div class="form-group">
+              <textarea id="cfg-sys-prompt" class="form-control" rows="5" style="font-family: monospace; font-size: 13px;"></textarea>
+              <small style="color: var(--text-muted); font-size: 11px;">
+                Instructs the model to answer exclusively from internal documents and decline if evidence is insufficient.
+              </small>
+            </div>
+          </div>
+        </form>
+      </main>
+    </div>
+  </div>
+
+  <script type="module">
+    import { api, showToast } from '/assets/js/api.js';
+    import { checkAuth, logout } from '/assets/js/auth.js';
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      const user = await checkAuth('admin');
+      if (!user) return;
+
+      document.getElementById('logout-btn').addEventListener('click', logout);
+
+      const tempRange = document.getElementById('cfg-temperature');
+      const tempVal = document.getElementById('temp-val');
+      tempRange.addEventListener('input', () => { tempVal.innerText = tempRange.value; });
+
+      async function loadConfig() {
+        try {
+          const cfg = await api.get('/admin/ai/config');
+          document.getElementById('cfg-llm-provider').value = cfg.llm_provider;
+          document.getElementById('cfg-llm-model').value = cfg.llm_model;
+          document.getElementById('cfg-llm-base').value = cfg.llm_api_base || '';
+          document.getElementById('cfg-llm-key-masked').innerText = cfg.llm_api_key_masked ? `Current Key: ${cfg.llm_api_key_masked}` : 'No API key set';
+          document.getElementById('cfg-temperature').value = cfg.temperature;
+          tempVal.innerText = cfg.temperature;
+          document.getElementById('cfg-max-tokens').value = cfg.max_output_tokens;
+
+          document.getElementById('cfg-emb-provider').value = cfg.embedding_provider;
+          document.getElementById('cfg-emb-model').value = cfg.embedding_model;
+          document.getElementById('cfg-emb-dim').value = cfg.embedding_dim;
+          document.getElementById('cfg-chunk-size').value = cfg.chunk_size;
+          document.getElementById('cfg-chunk-overlap').value = cfg.chunk_overlap;
+          document.getElementById('cfg-top-k').value = cfg.top_k;
+          document.getElementById('cfg-threshold').value = cfg.similarity_threshold;
+          document.getElementById('cfg-hybrid').checked = cfg.enable_hybrid_search;
+          document.getElementById('cfg-sys-prompt').value = cfg.system_prompt;
+        } catch (err) {
+          showToast('Failed to load AI configuration: ' + err.message, 'error');
+        }
+      }
+
+      document.getElementById('save-config-btn').addEventListener('click', async () => {
+        const payload = {
+          llm_provider: document.getElementById('cfg-llm-provider').value,
+          llm_model: document.getElementById('cfg-llm-model').value.trim(),
+          llm_api_base: document.getElementById('cfg-llm-base').value.trim(),
+          temperature: parseFloat(document.getElementById('cfg-temperature').value),
+          max_output_tokens: parseInt(document.getElementById('cfg-max-tokens').value),
+          embedding_provider: document.getElementById('cfg-emb-provider').value,
+          embedding_model: document.getElementById('cfg-emb-model').value.trim(),
+          embedding_dim: parseInt(document.getElementById('cfg-emb-dim').value),
+          chunk_size: parseInt(document.getElementById('cfg-chunk-size').value),
+          chunk_overlap: parseInt(document.getElementById('cfg-chunk-overlap').value),
+          top_k: parseInt(document.getElementById('cfg-top-k').value),
+          similarity_threshold: parseFloat(document.getElementById('cfg-threshold').value),
+          enable_hybrid_search: document.getElementById('cfg-hybrid').checked,
+          system_prompt: document.getElementById('cfg-sys-prompt').value,
+        };
+
+        const newKey = document.getElementById('cfg-llm-key').value.trim();
+        if (newKey) payload.llm_api_key = newKey;
+
+        try {
+          await api.put('/admin/ai/config', payload);
+          showToast('AI parameters successfully updated.', 'success');
+          document.getElementById('cfg-llm-key').value = '';
+          loadConfig();
+        } catch (err) {
+          showToast('Update failed: ' + err.message, 'error');
+        }
+      });
+
+      document.getElementById('test-conn-btn').addEventListener('click', async () => {
+        const banner = document.getElementById('test-result-banner');
+        banner.style.display = 'block';
+        banner.style.backgroundColor = '#f1f5f9';
+        banner.style.color = 'var(--text-main)';
+        banner.innerText = 'Testing LLM provider connectivity...';
+
+        const payload = {
+          llm_provider: document.getElementById('cfg-llm-provider').value,
+          llm_model: document.getElementById('cfg-llm-model').value.trim(),
+          llm_api_base: document.getElementById('cfg-llm-base').value.trim(),
+          llm_api_key: document.getElementById('cfg-llm-key').value.trim() || undefined,
+        };
+
+        try {
+          const res = await api.post('/admin/ai/test-connection', payload);
+          if (res.success) {
+            banner.style.backgroundColor = 'var(--success-light)';
+            banner.style.color = 'var(--success-text)';
+            banner.innerText = `✅ Success: Connected to ${payload.llm_provider} (${payload.llm_model}) in ${res.latency_ms} ms.`;
+          } else {
+            banner.style.backgroundColor = 'var(--danger-light)';
+            banner.style.color = 'var(--danger-text)';
+            banner.innerText = `❌ ${res.message}`;
+          }
+        } catch (e) {
+          banner.style.backgroundColor = 'var(--danger-light)';
+          banner.style.color = 'var(--danger-text)';
+          banner.innerText = `❌ Error: ${e.message}`;
+        }
+      });
+
+      loadConfig();
+    });
+  </script>
+</body>
+</html>

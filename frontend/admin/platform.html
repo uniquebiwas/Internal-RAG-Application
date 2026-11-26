@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Platform Administration</title>
+  <link rel="stylesheet" href="/assets/css/styles.css?v=responsive-1">
+  <style>
+    .platform-section { margin-bottom: 24px; }
+    .platform-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+    .platform-tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border); margin-bottom: 18px; }
+    .platform-tab { border: 0; background: transparent; padding: 10px 12px; cursor: pointer; color: var(--text-muted); border-bottom: 2px solid transparent; }
+    .platform-tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+    .platform-panel[hidden] { display: none; }
+    .platform-config-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .platform-config-grid .form-group { margin: 0; }
+    .platform-config-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+    .platform-muted { color: var(--text-muted); font-size: 12px; }
+    @media (max-width: 760px) {
+      .platform-config-grid { grid-template-columns: 1fr; }
+      .platform-toolbar { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo-badge">SA</div>
+        <div>
+          <div class="sidebar-title">Platform</div>
+          <div class="sidebar-subtitle">Super Admin Console</div>
+        </div>
+      </div>
+      <nav class="sidebar-nav">
+        <a href="#overview" class="nav-item active" data-section="overview">◈ Platform Overview</a>
+        <a href="#organizations" class="nav-item" data-section="organizations">▦ Organizations</a>
+        <a href="#activity" class="nav-item" data-section="activity">◷ System Activity</a>
+        <button type="button" class="nav-item" id="change-password-btn" style="width:100%;border:0;background:transparent;text-align:left;">🔑 Change my password</button>
+        <div style="height:1px;background:#1e293b;margin:8px 0;"></div>
+        <a href="/chat" class="nav-item">💬 User Assistant</a>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="user-profile">
+          <div class="user-avatar" id="user-profile-avatar">SA</div>
+          <div class="user-meta">
+            <div class="name" id="user-profile-name">Platform Administrator</div>
+            <div class="role" id="user-profile-role">SUPER ADMIN</div>
+          </div>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="logout-btn" title="Logout">🚪</button>
+      </div>
+    </aside>
+
+    <div class="main-wrapper">
+      <header class="topbar">
+        <h1 class="topbar-title">Platform Overview</h1>
+        <div class="topbar-actions">
+          <button class="btn btn-primary btn-sm" id="create-organization-btn">+ New Organization</button>
+        </div>
+      </header>
+      <main class="content-area">
+        <section class="platform-section" id="overview-section">
+          <div class="stats-grid">
+            <div class="card stat-card"><div class="label">Organizations</div><div class="value" id="metric-organizations">-</div><div class="trend" id="metric-active-organizations">Loading</div></div>
+            <div class="card stat-card"><div class="label">Organization Users</div><div class="value" id="metric-users">-</div><div class="trend">Across active and inactive tenants</div></div>
+            <div class="card stat-card"><div class="label">Knowledge Documents</div><div class="value" id="metric-documents">-</div><div class="trend">Tenant-owned documents</div></div>
+            <div class="card stat-card"><div class="label">Conversations</div><div class="value" id="metric-conversations">-</div><div class="trend">Platform-wide total</div></div>
+          </div>
+          <div class="card platform-section">
+            <div class="platform-toolbar">
+              <div><h2 style="margin:0;font-size:16px;">Organization Directory</h2><div class="platform-muted">Manage tenants, assigned administrators, and configuration.</div></div>
+              <button class="btn btn-secondary btn-sm" id="refresh-platform-btn">Refresh</button>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead><tr><th>Organization</th><th>Status</th><th>Users</th><th>Documents</th><th>Created</th><th>Actions</th></tr></thead>
+                <tbody id="organizations-tbody"><tr><td colspan="6" style="text-align:center;">Loading organizations...</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="platform-section" id="organization-section" hidden>
+          <div class="card">
+            <div class="platform-toolbar">
+              <div>
+                <h2 id="selected-organization-name" style="margin:0;font-size:18px;">Organization</h2>
+                <div class="platform-muted" id="selected-organization-meta"></div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-secondary btn-sm" id="edit-organization-btn">Edit branding</button>
+                <button class="btn btn-secondary btn-sm" id="create-org-admin-btn">+ Add organization admin</button>
+                <button class="btn btn-secondary btn-sm" id="back-to-organizations-btn">Back to directory</button>
+              </div>
+            </div>
+            <div class="platform-tabs" role="tablist">
+              <button class="platform-tab active" data-panel="tenant-users-panel">Users & Access</button>
+              <button class="platform-tab" data-panel="tenant-models-panel">LLM & Embeddings</button>
+              <button class="platform-tab" data-panel="tenant-activity-panel">Organization Activity</button>
+            </div>
+            <div class="platform-panel" id="tenant-users-panel">
+              <p class="platform-muted">Review organization users, update tenant roles, and suspend/reactivate accounts.</p>
+              <div class="table-responsive">
+                <table class="data-table">
+                  <thead><tr><th>User</th><th>Role</th><th>Status</th><th>Last login</th><th>Actions</th></tr></thead>
+                  <tbody id="tenant-users-tbody"><tr><td colspan="5" style="text-align:center;">Select an organization.</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="platform-panel" id="tenant-models-panel" hidden>
+              <p class="platform-muted">Provider credentials are encrypted at rest and only masked values are returned.</p>
+              <form id="organization-config-form">
+                <div class="platform-config-grid">
+                  <div class="form-group"><label class="form-label" for="cfg-llm-provider">LLM provider</label><select class="form-control" id="cfg-llm-provider"><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="ollama">Ollama</option><option value="custom_http">OpenAI-compatible</option></select></div>
+                  <div class="form-group"><label class="form-label" for="cfg-llm-model">LLM model</label><input class="form-control" id="cfg-llm-model" required></div>
+                  <div class="form-group"><label class="form-label" for="cfg-llm-base">LLM API base URL</label><input class="form-control" id="cfg-llm-base" type="url"></div>
+                  <div class="form-group"><label class="form-label" for="cfg-llm-key">API key</label><input class="form-control" id="cfg-llm-key" type="password" autocomplete="new-password" placeholder="Leave blank to keep current key"></div>
+                  <div class="form-group"><label class="form-label" for="cfg-embedding-provider">Embedding provider</label><select class="form-control" id="cfg-embedding-provider"><option value="sentence_transformers">Sentence Transformers</option><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="ollama">Ollama</option></select></div>
+                  <div class="form-group"><label class="form-label" for="cfg-embedding-model">Embedding model</label><input class="form-control" id="cfg-embedding-model" required></div>
+                  <div class="form-group"><label class="form-label" for="cfg-embedding-dim">Embedding dimensions</label><input class="form-control" id="cfg-embedding-dim" type="number" min="64" max="4096" required></div>
+                  <div class="form-group"><label class="form-label">Stored API key</label><div class="form-control" id="cfg-key-status" style="background:var(--surface);">Not configured</div></div>
+                </div>
+                <div class="platform-config-actions">
+                  <button type="button" class="btn btn-secondary btn-sm" id="test-organization-llm-btn">Test connection</button>
+                  <button type="submit" class="btn btn-primary btn-sm">Save organization configuration</button>
+                </div>
+              </form>
+            </div>
+            <div class="platform-panel" id="tenant-activity-panel" hidden>
+              <div class="table-responsive">
+                <table class="data-table">
+                  <thead><tr><th>Time</th><th>Action</th><th>Actor</th><th>Resource</th><th>Details</th></tr></thead>
+                  <tbody id="tenant-activity-tbody"><tr><td colspan="5" style="text-align:center;">Loading activity...</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="platform-section" id="activity-section" hidden>
+          <div class="card">
+            <div class="platform-toolbar">
+              <div><h2 style="margin:0;font-size:16px;">System-wide Audit Trail</h2><div class="platform-muted">Search activity across the platform or filter to one organization.</div></div>
+              <button class="btn btn-secondary btn-sm" id="refresh-audit-btn">Refresh</button>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
+              <select id="audit-organization-filter" class="form-control" style="max-width:260px;"><option value="">All organizations</option></select>
+              <input id="audit-action-filter" class="form-control" style="max-width:260px;" placeholder="Filter action (e.g. LOGIN_FAILED)">
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead><tr><th>Time</th><th>Organization</th><th>Action</th><th>Actor</th><th>Resource</th><th>Details</th></tr></thead>
+                <tbody id="global-activity-tbody"><tr><td colspan="6" style="text-align:center;">Loading platform activity...</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="create-organization-modal">
+    <div class="modal-card">
+      <div class="modal-header"><h3 class="modal-title">Create organization</h3><button class="modal-close" data-close-modal="create-organization-modal">&times;</button></div>
+      <form id="create-organization-form">
+        <div class="form-group"><label class="form-label" for="new-org-name">Organization name</label><input id="new-org-name" class="form-control" required minlength="2" maxlength="160"></div>
+        <div class="form-group"><label class="form-label" for="new-org-slug">URL slug</label><input id="new-org-slug" class="form-control" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxlength="100"><small class="platform-muted">Lowercase letters, numbers, and hyphens.</small></div>
+        <div class="form-group"><label class="form-label" for="new-org-domain">Allowed email domain</label><input id="new-org-domain" class="form-control" required placeholder="example.com" pattern="[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+"><small class="platform-muted">Only users with this email domain can be added.</small></div>
+        <div class="form-group"><label class="form-label" for="new-org-logo">Logo URL (optional)</label><input id="new-org-logo" class="form-control" type="url" maxlength="500"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px;"><button type="button" class="btn btn-secondary btn-sm" data-close-modal="create-organization-modal">Cancel</button><button type="submit" class="btn btn-primary btn-sm">Create organization</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="edit-organization-modal">
+    <div class="modal-card">
+      <div class="modal-header"><h3 class="modal-title">Organization settings</h3><button class="modal-close" data-close-modal="edit-organization-modal">&times;</button></div>
+      <form id="edit-organization-form">
+        <div class="form-group"><label class="form-label" for="edit-org-name">Organization name</label><input id="edit-org-name" class="form-control" required minlength="2" maxlength="160"></div>
+        <div class="form-group"><label class="form-label" for="edit-org-slug">URL slug</label><input id="edit-org-slug" class="form-control" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxlength="100"></div>
+        <div class="form-group"><label class="form-label" for="edit-org-domain">Allowed email domain</label><input id="edit-org-domain" class="form-control" placeholder="example.com" pattern="[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+"><small class="platform-muted">Changing this affects future user creation and email changes. Leave blank for no domain restriction.</small></div>
+        <div class="form-group"><label class="form-label" for="edit-org-logo">Logo URL</label><input id="edit-org-logo" class="form-control" type="url" maxlength="500"></div>
+        <div class="form-group"><label class="form-label" for="edit-org-status">Organization status</label><select id="edit-org-status" class="form-control"><option value="true">Active</option><option value="false">Inactive</option></select></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px;"><button type="button" class="btn btn-secondary btn-sm" data-close-modal="edit-organization-modal">Cancel</button><button type="submit" class="btn btn-primary btn-sm">Save changes</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="create-org-admin-modal">
+    <div class="modal-card">
+      <div class="modal-header"><h3 class="modal-title">Add organization administrator</h3><button class="modal-close" data-close-modal="create-org-admin-modal">&times;</button></div>
+      <form id="create-org-admin-form">
+        <div class="form-group"><label class="form-label" for="org-admin-name">Full name</label><input id="org-admin-name" class="form-control" required minlength="2" maxlength="100"></div>
+        <div class="form-group"><label class="form-label" for="org-admin-email">Email</label><input id="org-admin-email" class="form-control" type="email" required><small class="platform-muted" id="org-admin-domain-hint"></small></div>
+        <div class="form-group"><label class="form-label" for="org-admin-password">Temporary password</label><input id="org-admin-password" class="form-control" type="password" required minlength="12" autocomplete="new-password"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px;"><button type="button" class="btn btn-secondary btn-sm" data-close-modal="create-org-admin-modal">Cancel</button><button type="submit" class="btn btn-primary btn-sm">Create administrator</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="change-password-modal">
+    <div class="modal-card">
+      <div class="modal-header"><h3 class="modal-title">Change your password</h3><button class="modal-close" data-close-modal="change-password-modal">&times;</button></div>
+      <form id="change-password-form">
+        <div class="form-group"><label class="form-label" for="current-password">Current password</label><input id="current-password" class="form-control" type="password" required autocomplete="current-password"></div>
+        <div class="form-group"><label class="form-label" for="new-password">New password</label><input id="new-password" class="form-control" type="password" required minlength="16" autocomplete="new-password"></div>
+        <div class="form-group"><label class="form-label" for="confirm-new-password">Confirm new password</label><input id="confirm-new-password" class="form-control" type="password" required minlength="16" autocomplete="new-password"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px;"><button type="button" class="btn btn-secondary btn-sm" data-close-modal="change-password-modal">Cancel</button><button type="submit" class="btn btn-primary btn-sm">Update password</button></div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module">
+    import { api, confirmDialog, escapeHtml, promptDialog, showToast } from '/assets/js/api.js';
+    import { checkAuth, logout } from '/assets/js/auth.js';
+
+    let organizations = [];
+    let roles = [];
+    let selectedOrganization = null;
+    let selectedConfig = null;
+
+    const $ = (id) => document.getElementById(id);
+    const modal = (id, open) => $(id).classList.toggle('open', open);
+    const organizationEndpoint = (id, suffix = '') => `/organizations/platform/${id}${suffix}`;
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      const currentUser = await checkAuth('super_admin');
+      if (!currentUser) return;
+      $('logout-btn').addEventListener('click', logout);
+      $('change-password-btn').addEventListener('click', () => modal('change-password-modal', true));
+      $('create-organization-btn').addEventListener('click', () => modal('create-organization-modal', true));
+      $('refresh-platform-btn').addEventListener('click', loadPlatform);
+      $('refresh-audit-btn').addEventListener('click', loadGlobalActivity);
+      $('back-to-organizations-btn').addEventListener('click', showDirectory);
+      $('create-org-admin-btn').addEventListener('click', () => modal('create-org-admin-modal', true));
+      $('edit-organization-btn').addEventListener('click', openEditOrganization);
+      $('audit-organization-filter').addEventListener('change', loadGlobalActivity);
+      $('audit-action-filter').addEventListener('change', loadGlobalActivity);
+      $('audit-action-filter').addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') loadGlobalActivity();
+      });
+
+      document.querySelectorAll('[data-close-modal]').forEach((button) => {
+        button.addEventListener('click', () => modal(button.dataset.closeModal, false));
+      });
+      document.querySelectorAll('.platform-tab').forEach((button) => {
+        button.addEventListener('click', () => selectTenantTab(button));
+      });
+      document.querySelectorAll('[data-section]').forEach((link) => {
+        link.addEventListener('click', () => showSection(link.dataset.section));
+      });
+
+      $('create-organization-form').addEventListener('submit', createOrganization);
+      $('edit-organization-form').addEventListener('submit', saveOrganization);
+      $('create-org-admin-form').addEventListener('submit', createOrganizationAdmin);
+      $('change-password-form').addEventListener('submit', changeMyPassword);
+      $('organization-config-form').addEventListener('submit', saveOrganizationConfig);
+      $('test-organization-llm-btn').addEventListener('click', testOrganizationConnection);
+
+      await loadPlatform();
+    });
+
+    function showSection(section) {
+      const organizationView = section === 'organizations' && selectedOrganization;
+      $('overview-section').hidden = section !== 'overview' && section !== 'organizations';
+      $('organization-section').hidden = !organizationView;
+      $('activity-section').hidden = section !== 'activity';
+      if (section === 'organizations' && !selectedOrganization) {
+        $('overview-section').hidden = false;
+      }
+      document.querySelectorAll('[data-section]').forEach((link) => {
+        link.classList.toggle('active', link.dataset.section === section);
+      });
+      const title = section === 'activity' ? 'System Activity'
+        : (organizationView ? `${selectedOrganization.name} Administration` : 'Platform Overview');
+      document.querySelector('.topbar-title').textContent = title;
+      if (section === 'activity') loadGlobalActivity();
+    }
+
+    function showDirectory() {
+      selectedOrganization = null;
+      $('organization-section').hidden = true;
+      $('overview-section').hidden = false;
+      document.querySelector('.topbar-title').textContent = 'Platform Overview';
+      document.querySelectorAll('[data-section]').forEach((link) => {
+        link.classList.toggle('active', link.dataset.section === 'organizations');
+      });
+    }
+
+    function selectTenantTab(button) {
+      document.querySelectorAll('.platform-tab').forEach((tab) => tab.classList.toggle('active', tab === button));
+      document.querySelectorAll('.platform-panel').forEach((panel) => {
+        panel.hidden = panel.id !== button.dataset.panel;
+      });
+    }
+
+    async function loadPlatform() {
+      try {
+        const [overview, orgs, availableRoles] = await Promise.all([
+          api.get('/organizations/platform/overview'),
+          api.get('/organizations/platform/summary'),
+          api.get('/organizations/platform/roles'),
+        ]);
+        organizations = orgs;
+        roles = availableRoles;
+        $('metric-organizations').textContent = overview.organization_count;
+        $('metric-active-organizations').textContent = `${overview.active_organization_count} active`;
+        $('metric-users').textContent = overview.user_count;
+        $('metric-documents').textContent = overview.document_count;
+        $('metric-conversations').textContent = overview.conversation_count;
+        renderOrganizations();
+        renderOrganizationFilter();
+        if (selectedOrganization) {
+          const current = organizations.find((org) => org.id === selectedOrganization.id);
+          if (current) await selectOrganization(current.id);
+          else showDirectory();
+        }
+      } catch (error) {
+        showToast(`Could not load platform overview: ${error.message}`, 'error');
+      }
+    }
+
+    function renderOrganizations() {
+      const tbody = $('organizations-tbody');
+      if (!organizations.length) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">No organizations have been created.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = organizations.map((org) => `
+        <tr>
+          <td><strong>${escapeHtml(org.name)}</strong><br><small class="platform-muted">${escapeHtml(org.slug)} · @${escapeHtml(org.email_domain || 'domain not set')}</small></td>
+          <td><span class="badge ${org.is_active ? 'badge-success' : 'badge-danger'}">${org.is_active ? 'Active' : 'Inactive'}</span></td>
+          <td>${org.active_user_count} active / ${org.user_count} total</td>
+          <td>${org.document_count}</td>
+          <td><small>${new Date(org.created_at).toLocaleDateString()}</small></td>
+          <td><button class="btn btn-primary btn-sm" data-manage-org="${org.id}">Manage</button></td>
+        </tr>
+      `).join('');
+      tbody.querySelectorAll('[data-manage-org]').forEach((button) => {
+        button.addEventListener('click', () => selectOrganization(Number(button.dataset.manageOrg)));
+      });
+    }
+
+    function renderOrganizationFilter() {
+      const filter = $('audit-organization-filter');
+      const selected = filter.value;
+      filter.innerHTML = '<option value="">All organizations</option>' + organizations.map((org) =>
+        `<option value="${org.id}">${escapeHtml(org.name)}</option>`
+      ).join('');
+      filter.value = selected;
+    }
+
+    async function selectOrganization(id) {
+      const organization = organizations.find((item) => item.id === id);
+      if (!organization) return;
+      selectedOrganization = organization;
+      $('overview-section').hidden = true;
+      $('activity-section').hidden = true;
+      $('organization-section').hidden = false;
+      document.querySelector('.topbar-title').textContent = `${organization.name} Administration`;
+      $('selected-organization-name').textContent = organization.name;
+      $('selected-organization-meta').textContent = `${organization.slug} · @${organization.email_domain || 'domain not set'} · ${organization.is_active ? 'Active' : 'Inactive'} · ${organization.user_count} users · ${organization.document_count} documents`;
+      $('org-admin-domain-hint').textContent = organization.email_domain
+        ? `Administrators must use @${organization.email_domain}.`
+        : 'No organization email domain is configured.';
+      document.querySelectorAll('[data-section]').forEach((link) => {
+        link.classList.toggle('active', link.dataset.section === 'organizations');
+      });
+      selectTenantTab(document.querySelector('.platform-tab.active') || document.querySelector('.platform-tab'));
+
+      try {
+        const [users, activity, config] = await Promise.all([
+          api.get(organizationEndpoint(id, '/users')),
+          api.get(`/organizations/platform/audit-logs?organization_id=${id}&limit=100`),
+          api.get(organizationEndpoint(id, '/ai-config')),
+        ]);
+        selectedConfig = config;
+        renderTenantUsers(users);
+        renderTenantActivity(activity);
+        fillOrganizationConfig(config);
+      } catch (error) {
+        showToast(`Could not load organization details: ${error.message}`, 'error');
+      }
+    }
+
+    function renderTenantUsers(users) {
+      const tbody = $('tenant-users-tbody');
+      if (!users.length) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;">No users in this organization.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = users.map((user) => {
+        const options = roles.map((role) => `<option value="${role.id}" ${role.id === user.role_id ? 'selected' : ''}>${escapeHtml(role.name)}</option>`).join('');
+        return `<tr>
+          <td><strong>${escapeHtml(user.full_name)}</strong><br><small class="platform-muted">${escapeHtml(user.email)}</small></td>
+          <td><select class="form-control" data-user-role="${user.id}">${options}</select></td>
+          <td><span class="badge ${user.is_active ? 'badge-success' : 'badge-danger'}">${user.is_active ? 'Active' : 'Disabled'}</span></td>
+          <td><small>${user.last_login ? new Date(user.last_login).toLocaleString() : 'Never'}</small></td>
+          <td><div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-secondary btn-sm" data-edit-user-email="${user.id}">Edit email</button>
+            <button class="btn btn-secondary btn-sm" data-save-role="${user.id}">Save role</button>
+            <button class="btn btn-secondary btn-sm" data-toggle-user="${user.id}" data-active="${user.is_active}">${user.is_active ? 'Deactivate' : 'Activate'}</button>
+          </div></td>
+        </tr>`;
+      }).join('');
+      tbody.querySelectorAll('[data-save-role]').forEach((button) => {
+        button.addEventListener('click', () => updateTenantUser(Number(button.dataset.saveRole), {
+          role_id: Number(tbody.querySelector(`[data-user-role="${button.dataset.saveRole}"]`).value),
+        }));
+      });
+      tbody.querySelectorAll('[data-edit-user-email]').forEach((button) => {
+        button.addEventListener('click', () => editTenantUserEmail(Number(button.dataset.editUserEmail), users));
+      });
+      tbody.querySelectorAll('[data-toggle-user]').forEach((button) => {
+        button.addEventListener('click', async () => {
+          const nextActive = button.dataset.active !== 'true';
+          const confirmed = await confirmDialog({
+            title: nextActive ? 'Activate organization user' : 'Deactivate organization user',
+            message: `Are you sure you want to ${nextActive ? 'activate' : 'deactivate'} this account?`,
+            confirmText: nextActive ? 'Activate' : 'Deactivate',
+            danger: !nextActive,
+          });
+          if (confirmed) updateTenantUser(Number(button.dataset.toggleUser), { is_active: nextActive });
+        });
+      });
+    }
+
+    async function updateTenantUser(userId, changes) {
+      if (!selectedOrganization) return;
+      try {
+        await api.patch(organizationEndpoint(selectedOrganization.id, `/users/${userId}`), changes);
+        showToast('Organization user updated.', 'success');
+        await selectOrganization(selectedOrganization.id);
+        await loadPlatform();
+      } catch (error) {
+        showToast(`Could not update user: ${error.message}`, 'error');
+      }
+    }
+
+    async function editTenantUserEmail(userId, users) {
+      const user = users.find((item) => item.id === userId);
+      if (!user || !selectedOrganization) return;
+      const domain = selectedOrganization.email_domain;
+      const email = await promptDialog({
+        title: 'Change user email',
+        message: domain ? `Enter an email using @${domain}.` : 'Enter a valid email address.',
+        placeholder: domain ? `name@${domain}` : 'name@example.com',
+        defaultValue: user.email,
+        confirmText: 'Update email',
+      });
+      if (email) await updateTenantUser(userId, { email });
+    }
+
+    function renderTenantActivity(logs) {
+      const tbody = $('tenant-activity-tbody');
+      tbody.innerHTML = logs.length ? logs.map((log) => `
+        <tr>
+          <td><small>${new Date(log.created_at).toLocaleString()}</small></td>
+          <td><span class="badge">${escapeHtml(log.action)}</span></td>
+          <td><small>${escapeHtml(log.user_email || 'System')}</small></td>
+          <td><small>${escapeHtml(log.resource_type)}${log.resource_id ? ` #${escapeHtml(log.resource_id)}` : ''}</small></td>
+          <td><small>${escapeHtml(log.details || '-')}</small></td>
+        </tr>
+      `).join('') : '<tr><td colspan="5" style="text-align:center;">No activity recorded.</td></tr>';
+    }
+
+    function fillOrganizationConfig(config) {
+      $('cfg-llm-provider').value = config.llm_provider;
+      $('cfg-llm-model').value = config.llm_model;
+      $('cfg-llm-base').value = config.llm_api_base || '';
+      $('cfg-llm-key').value = '';
+      $('cfg-key-status').textContent = config.llm_api_key_masked || 'Not configured';
+      $('cfg-embedding-provider').value = config.embedding_provider;
+      $('cfg-embedding-model').value = config.embedding_model;
+      $('cfg-embedding-dim').value = config.embedding_dim;
+    }
+
+    async function saveOrganizationConfig(event) {
+      event.preventDefault();
+      if (!selectedOrganization) return;
+      const changes = {
+        llm_provider: $('cfg-llm-provider').value,
+        llm_model: $('cfg-llm-model').value.trim(),
+        llm_api_base: $('cfg-llm-base').value.trim() || null,
+        embedding_provider: $('cfg-embedding-provider').value,
+        embedding_model: $('cfg-embedding-model').value.trim(),
+        embedding_dim: Number($('cfg-embedding-dim').value),
+      };
+      if ($('cfg-llm-key').value) changes.llm_api_key = $('cfg-llm-key').value;
+      try {
+        selectedConfig = await api.put(organizationEndpoint(selectedOrganization.id, '/ai-config'), changes);
+        fillOrganizationConfig(selectedConfig);
+        showToast('Organization model configuration saved.', 'success');
+      } catch (error) {
+        showToast(`Could not save model configuration: ${error.message}`, 'error');
+      }
+    }
+
+    async function testOrganizationConnection() {
+      if (!selectedOrganization) return;
+      try {
+        const result = await api.post(organizationEndpoint(selectedOrganization.id, '/ai-config/test-connection'), {
+          llm_provider: $('cfg-llm-provider').value,
+          llm_model: $('cfg-llm-model').value.trim(),
+          llm_api_base: $('cfg-llm-base').value.trim() || null,
+          llm_api_key: $('cfg-llm-key').value || null,
+        });
+        showToast(result.message, result.success ? 'success' : 'error');
+      } catch (error) {
+        showToast(`Connection test failed: ${error.message}`, 'error');
+      }
+    }
+
+    async function createOrganization(event) {
+      event.preventDefault();
+      const payload = {
+        name: $('new-org-name').value.trim(),
+        slug: $('new-org-slug').value.trim(),
+        email_domain: $('new-org-domain').value.trim().toLowerCase(),
+        logo_url: $('new-org-logo').value.trim() || null,
+      };
+      try {
+        const created = await api.post('/organizations/platform', payload);
+        modal('create-organization-modal', false);
+        $('create-organization-form').reset();
+        showToast(`${created.name} created. Add an organization administrator to onboard the tenant.`, 'success');
+        await loadPlatform();
+        await selectOrganization(created.id);
+      } catch (error) {
+        showToast(`Could not create organization: ${error.message}`, 'error');
+      }
+    }
+
+    function openEditOrganization() {
+      if (!selectedOrganization) return;
+      $('edit-org-name').value = selectedOrganization.name;
+      $('edit-org-slug').value = selectedOrganization.slug;
+      $('edit-org-domain').value = selectedOrganization.email_domain || '';
+      $('edit-org-logo').value = selectedOrganization.logo_url || '';
+      $('edit-org-status').value = String(selectedOrganization.is_active);
+      modal('edit-organization-modal', true);
+    }
+
+    async function saveOrganization(event) {
+      event.preventDefault();
+      if (!selectedOrganization) return;
+      const nextActive = $('edit-org-status').value === 'true';
+      if (selectedOrganization.is_active && !nextActive) {
+        const confirmed = await confirmDialog({
+          title: 'Deactivate organization',
+          message: 'Users in this organization will no longer be able to sign in or use tenant services.',
+          confirmText: 'Deactivate',
+          danger: true,
+        });
+        if (!confirmed) return;
+      }
+      try {
+        await api.patch(`/organizations/platform/${selectedOrganization.id}`, {
+          name: $('edit-org-name').value.trim(),
+          slug: $('edit-org-slug').value.trim(),
+          email_domain: $('edit-org-domain').value.trim().toLowerCase() || null,
+          logo_url: $('edit-org-logo').value.trim() || null,
+          is_active: nextActive,
+        });
+        modal('edit-organization-modal', false);
+        showToast('Organization settings updated.', 'success');
+        await loadPlatform();
+      } catch (error) {
+        showToast(`Could not update organization: ${error.message}`, 'error');
+      }
+    }
+
+    async function createOrganizationAdmin(event) {
+      event.preventDefault();
+      if (!selectedOrganization) return;
+      try {
+        await api.post(organizationEndpoint(selectedOrganization.id, '/admins'), {
+          email: $('org-admin-email').value.trim(),
+          full_name: $('org-admin-name').value.trim(),
+          password: $('org-admin-password').value,
+        });
+        modal('create-org-admin-modal', false);
+        $('create-org-admin-form').reset();
+        showToast('Organization administrator created.', 'success');
+        await selectOrganization(selectedOrganization.id);
+        await loadPlatform();
+      } catch (error) {
+        showToast(`Could not create administrator: ${error.message}`, 'error');
+      }
+    }
+
+    async function changeMyPassword(event) {
+      event.preventDefault();
+      const currentPassword = $('current-password').value;
+      const newPassword = $('new-password').value;
+      if (newPassword !== $('confirm-new-password').value) {
+        showToast('New password confirmation does not match.', 'error');
+        return;
+      }
+      try {
+        await api.post('/auth/change-password', {
+          current_password: currentPassword,
+          new_password: newPassword,
+        });
+        api.clearTokens();
+        modal('change-password-modal', false);
+        showToast('Password changed. Sign in again with your new password.', 'success');
+        window.setTimeout(() => { window.location.href = '/'; }, 800);
+      } catch (error) {
+        showToast(`Could not change password: ${error.message}`, 'error');
+      }
+    }
+
+    async function loadGlobalActivity() {
+      if (!$('activity-section') || $('activity-section').hidden) return;
+      const organizationId = $('audit-organization-filter').value;
+      const action = $('audit-action-filter').value.trim();
+      const params = new URLSearchParams({ limit: '200' });
+      if (organizationId) params.set('organization_id', organizationId);
+      if (action) params.set('action', action);
+      try {
+        const logs = await api.get(`/organizations/platform/audit-logs?${params.toString()}`);
+        const names = new Map(organizations.map((org) => [org.id, org.name]));
+        $('global-activity-tbody').innerHTML = logs.length ? logs.map((log) => `
+          <tr>
+            <td><small>${new Date(log.created_at).toLocaleString()}</small></td>
+            <td><small>${escapeHtml(names.get(log.organization_id) || (log.organization_id ? `Organization #${log.organization_id}` : 'Platform'))}</small></td>
+            <td><span class="badge">${escapeHtml(log.action)}</span></td>
+            <td><small>${escapeHtml(log.user_email || 'System')}</small></td>
+            <td><small>${escapeHtml(log.resource_type)}${log.resource_id ? ` #${escapeHtml(log.resource_id)}` : ''}</small></td>
+            <td><small>${escapeHtml(log.details || '-')}</small></td>
+          </tr>
+        `).join('') : '<tr><td colspan="6" style="text-align:center;">No matching activity.</td></tr>';
+      } catch (error) {
+        showToast(`Could not load audit logs: ${error.message}`, 'error');
+      }
+    }
+  </script>
+</body>
+</html>

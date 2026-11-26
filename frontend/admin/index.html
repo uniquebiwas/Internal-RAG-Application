@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard – Enterprise RAG Platform</title>
+  <link rel="stylesheet" href="/assets/css/styles.css?v=responsive-1">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Admin Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo-badge">AI</div>
+        <div>
+          <div class="sidebar-title">Enterprise RAG</div>
+          <div class="sidebar-subtitle">Administration Portal</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a href="/admin/index.html" class="nav-item active">📊 Overview</a>
+        <a href="/admin/documents.html" class="nav-item">📄 Documents</a>
+        <a href="/admin/users.html" class="nav-item">👥 Users & Roles</a>
+        <a href="/admin/ai-settings.html" class="nav-item">⚙️ AI Configuration</a>
+        <a href="/admin/audit.html" class="nav-item">🛡️ Audit Logs</a>
+        <div style="height: 1px; background: #1e293b; margin: 8px 0;"></div>
+        <a href="/chat" class="nav-item">💬 Switch to User Chat</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-profile">
+          <div class="user-avatar" id="user-profile-avatar">AD</div>
+          <div class="user-meta">
+            <div class="name" id="user-profile-name">Admin User</div>
+            <div class="role" id="user-profile-role">ADMINISTRATOR</div>
+          </div>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="logout-btn" title="Logout">🚪</button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <h1 class="topbar-title">Dashboard Overview</h1>
+        <div class="topbar-actions">
+          <a href="/admin/documents.html" class="btn btn-primary btn-sm">+ Upload Document</a>
+        </div>
+      </header>
+
+      <main class="content-area">
+        <!-- Metric Cards -->
+        <div class="stats-grid">
+          <div class="card stat-card">
+            <div class="label">Total Documents</div>
+            <div class="value" id="stat-total-docs">-</div>
+            <div class="trend" id="stat-success-rate">Loading...</div>
+          </div>
+
+          <div class="card stat-card">
+            <div class="label">Indexed & Ready</div>
+            <div class="value" style="color: var(--success);" id="stat-indexed-docs">-</div>
+            <div class="trend">Searchable by users</div>
+          </div>
+
+          <div class="card stat-card">
+            <div class="label">Processing / Queued</div>
+            <div class="value" style="color: var(--warning);" id="stat-processing-docs">-</div>
+            <div class="trend">Active pipelines</div>
+          </div>
+
+          <div class="card stat-card">
+            <div class="label">Failed Ingestions</div>
+            <div class="value" style="color: var(--danger);" id="stat-failed-docs">-</div>
+            <div class="trend">Requires review</div>
+          </div>
+
+          <div class="card stat-card">
+            <div class="label">Registered Users</div>
+            <div class="value" id="stat-total-users">-</div>
+            <div class="trend">Enterprise accounts</div>
+          </div>
+
+          <div class="card stat-card">
+            <div class="label">Questions Answered</div>
+            <div class="value" id="stat-total-questions">-</div>
+            <div class="trend" id="stat-total-conversations">- conversations</div>
+          </div>
+        </div>
+
+        <!-- Tables Section: 2 Columns -->
+        <div class="dashboard-panels-grid" style="display: grid; grid-template-columns: 3fr 2fr; gap: 24px;">
+          <!-- Recent Uploads Table -->
+          <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+              <h2 style="font-size: 15px; font-weight: 600;">Recent Document Ingestions</h2>
+              <a href="/admin/documents.html" class="btn btn-secondary btn-sm">View All</a>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Title</th>
+                    <th>Type</th>
+                    <th>Pages</th>
+                    <th>Chunks</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="recent-docs-tbody">
+                  <tr><td colspan="5" style="text-align: center; color: var(--text-muted);">Loading documents...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Recent Audit Activity -->
+          <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+              <h2 style="font-size: 15px; font-weight: 600;">Recent Audit Activity</h2>
+              <a href="/admin/audit.html" class="btn btn-secondary btn-sm">View Logs</a>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Action</th>
+                    <th>User</th>
+                    <th>Time</th>
+                  </tr>
+                </thead>
+                <tbody id="recent-activity-tbody">
+                  <tr><td colspan="3" style="text-align: center; color: var(--text-muted);">Loading activity...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script type="module">
+    import { api, showToast } from '/assets/js/api.js';
+    import { checkAuth, logout } from '/assets/js/auth.js';
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      const user = await checkAuth('admin');
+      if (!user) return;
+
+      document.getElementById('logout-btn').addEventListener('click', logout);
+
+      async function loadStats() {
+        try {
+          const stats = await api.get('/admin/dashboard/stats');
+          document.getElementById('stat-total-docs').innerText = stats.total_documents;
+          document.getElementById('stat-indexed-docs').innerText = stats.indexed_documents;
+          document.getElementById('stat-processing-docs').innerText = stats.processing_documents;
+          document.getElementById('stat-failed-docs').innerText = stats.failed_documents;
+          document.getElementById('stat-total-users').innerText = stats.total_users;
+          document.getElementById('stat-total-questions').innerText = stats.total_questions;
+          document.getElementById('stat-total-conversations').innerText = `${stats.total_conversations} conversations`;
+          document.getElementById('stat-success-rate').innerText = `Success rate: ${stats.processing_success_rate}%`;
+
+          // Populate recent uploads
+          const docsTbody = document.getElementById('recent-docs-tbody');
+          if (stats.recent_uploads.length === 0) {
+            docsTbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-muted);">No documents uploaded yet.</td></tr>`;
+          } else {
+            docsTbody.innerHTML = stats.recent_uploads.map(d => `
+              <tr>
+                <td><strong>${d.title}</strong><br><small style="color: var(--text-muted);">${d.filename}</small></td>
+                <td><span class="badge">${d.file_type.toUpperCase()}</span></td>
+                <td>${d.page_count}</td>
+                <td>${d.chunk_count}</td>
+                <td><span class="badge badge-${d.status}">${d.status}</span></td>
+              </tr>
+            `).join('');
+          }
+
+          // Populate recent activity
+          const actTbody = document.getElementById('recent-activity-tbody');
+          if (stats.recent_activity.length === 0) {
+            actTbody.innerHTML = `<tr><td colspan="3" style="text-align: center; color: var(--text-muted);">No recent activity.</td></tr>`;
+          } else {
+            actTbody.innerHTML = stats.recent_activity.map(a => `
+              <tr>
+                <td><span class="badge">${a.action}</span></td>
+                <td><small>${a.user_email || 'System'}</small></td>
+                <td><small>${new Date(a.created_at).toLocaleTimeString()}</small></td>
+              </tr>
+            `).join('');
+          }
+        } catch (err) {
+          showToast('Failed to load dashboard statistics: ' + err.message, 'error');
+        }
+      }
+
+      loadStats();
+      // Auto refresh every 15 seconds
+      setInterval(loadStats, 15000);
+    });
+  </script>
+</body>
+</html>

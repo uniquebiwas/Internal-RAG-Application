@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>User Management – Enterprise RAG</title>
+  <link rel="stylesheet" href="/assets/css/styles.css?v=responsive-1">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo-badge">AI</div>
+        <div>
+          <div class="sidebar-title">Enterprise RAG</div>
+          <div class="sidebar-subtitle">Administration Portal</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a href="/admin/index.html" class="nav-item">📊 Overview</a>
+        <a href="/admin/documents.html" class="nav-item">📄 Documents</a>
+        <a href="/admin/users.html" class="nav-item active">👥 Users & Roles</a>
+        <a href="/admin/ai-settings.html" class="nav-item">⚙️ AI Configuration</a>
+        <a href="/admin/audit.html" class="nav-item">🛡️ Audit Logs</a>
+        <div style="height: 1px; background: #1e293b; margin: 8px 0;"></div>
+        <a href="/chat" class="nav-item">💬 Switch to User Chat</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-profile">
+          <div class="user-avatar" id="user-profile-avatar">AD</div>
+          <div class="user-meta">
+            <div class="name" id="user-profile-name">Admin User</div>
+            <div class="role" id="user-profile-role">ADMINISTRATOR</div>
+          </div>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="logout-btn" title="Logout">🚪</button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <h1 class="topbar-title">User Accounts & Roles</h1>
+        <div class="topbar-actions">
+          <button class="btn btn-primary btn-sm" id="open-create-user-btn">+ Add New User</button>
+        </div>
+      </header>
+
+      <main class="content-area">
+        <!-- Search Toolbar -->
+        <div class="card" style="margin-bottom: 20px; padding: 14px 20px;">
+          <div style="display: flex; gap: 16px; align-items: center; justify-content: space-between;">
+            <input type="text" id="user-search-input" class="form-control" style="max-width: 400px;" placeholder="Search users by name or email...">
+            <button class="btn btn-secondary btn-sm" id="refresh-users-btn">🔄 Refresh</button>
+          </div>
+        </div>
+
+        <!-- Users Table -->
+        <div class="card">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Role</th>
+                  <th>Account Status</th>
+                  <th>Last Login</th>
+                  <th>Created Date</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="users-tbody">
+                <tr><td colspan="6" style="text-align: center; color: var(--text-muted);">Loading users...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Create User Modal -->
+  <div class="modal-backdrop" id="create-user-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">Create New Enterprise User</h3>
+        <button class="modal-close" onclick="closeModal('create-user-modal')">&times;</button>
+      </div>
+      <form id="create-user-form">
+        <div class="form-group">
+          <label class="form-label">Full Name</label>
+          <input type="text" id="create-name" class="form-control" required placeholder="e.g. John Doe">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Email Address</label>
+          <input type="email" id="create-email" class="form-control" required placeholder="name@organization.com">
+          <small id="user-email-domain-hint" style="color:var(--text-muted);font-size:12px;"></small>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Role</label>
+          <select id="create-role" class="form-control" required></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Password</label>
+          <input type="password" id="create-password" class="form-control" required minlength="8" placeholder="Minimum 8 characters">
+        </div>
+        <div class="form-group" style="flex-direction: row; align-items: center; gap: 8px;">
+          <input type="checkbox" id="create-active" checked>
+          <label for="create-active" class="form-label" style="margin: 0; cursor: pointer;">Activate account immediately</label>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('create-user-modal')">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">Create Account</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Reset Password Modal -->
+  <div class="modal-backdrop" id="reset-pwd-modal">
+    <div class="modal-card" style="max-width: 440px;">
+      <div class="modal-header">
+        <h3 class="modal-title">Reset User Password</h3>
+        <button class="modal-close" onclick="closeModal('reset-pwd-modal')">&times;</button>
+      </div>
+      <form id="reset-pwd-form">
+        <input type="hidden" id="reset-pwd-userid">
+        <p id="reset-pwd-user-desc" style="font-size: 13px; color: var(--text-muted); margin-bottom: 14px;"></p>
+        <div class="form-group">
+          <label class="form-label">New Password</label>
+          <input type="password" id="reset-pwd-input" class="form-control" required minlength="8" placeholder="Enter new password">
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('reset-pwd-modal')">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">Save New Password</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module">
+    import { api, showToast, confirmDialog, escapeHtml, promptDialog } from '/assets/js/api.js';
+    import { checkAuth, logout } from '/assets/js/auth.js';
+
+    window.closeModal = function(id) {
+      document.getElementById(id).classList.remove('open');
+    };
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      const currentUser = await checkAuth('admin');
+      if (!currentUser) return;
+
+      document.getElementById('logout-btn').addEventListener('click', logout);
+      let organizationEmailDomain = null;
+      try {
+        const organization = await api.get('/organizations/me');
+        organizationEmailDomain = organization.email_domain;
+        document.getElementById('user-email-domain-hint').textContent = organizationEmailDomain
+          ? `Users must use an @${organizationEmailDomain} email address.`
+          : 'No organization email domain is configured.';
+      } catch (error) {
+        showToast(`Could not load organization email policy: ${error.message}`, 'error');
+      }
+
+      let systemRoles = [];
+
+      async function loadRoles() {
+        try {
+          systemRoles = await api.get('/admin/roles');
+          const select = document.getElementById('create-role');
+          select.innerHTML = systemRoles.map(r => `
+            <option value="${r.id}">${r.name.toUpperCase()} - ${r.description}</option>
+          `).join('');
+        } catch (e) {
+          showToast('Failed to load roles: ' + e.message, 'error');
+        }
+      }
+
+      async function loadUsers() {
+        try {
+          const search = document.getElementById('user-search-input').value.trim();
+          const endpoint = search ? `/admin/users?search=${encodeURIComponent(search)}` : '/admin/users';
+          const users = await api.get(endpoint);
+
+          const tbody = document.getElementById('users-tbody');
+          if (users.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 24px;">No users found.</td></tr>`;
+            return;
+          }
+
+          tbody.innerHTML = users.map(u => `
+            <tr>
+              <td>
+                <div style="font-weight: 600; color: var(--text-main);">${escapeHtml(u.full_name)}</div>
+                <div style="font-size: 11px; color: var(--text-muted);">${escapeHtml(u.email)}</div>
+              </td>
+              <td><span class="badge ${u.role && u.role.name === 'admin' ? 'badge-processing' : ''}">${u.role ? u.role.name.toUpperCase() : 'USER'}</span></td>
+              <td>
+                <span class="badge ${u.is_active ? 'badge-success' : 'badge-danger'}">
+                  ${u.is_active ? 'Active' : 'Disabled'}
+                </span>
+              </td>
+              <td><small>${u.last_login ? new Date(u.last_login).toLocaleString() : 'Never'}</small></td>
+              <td><small>${new Date(u.created_at).toLocaleDateString()}</small></td>
+              <td>
+                <div style="display: flex; gap: 6px;">
+                  <button class="btn btn-secondary btn-sm" onclick="window.toggleUserActive(${u.id}, ${!u.is_active}, '${escapeHtml(u.full_name)}', ${u.is_active})" title="${u.is_active ? 'Disable' : 'Activate'}">
+                    ${u.is_active ? '⏸ Disable' : '▶ Activate'}
+                  </button>
+                  <button class="btn btn-secondary btn-sm" data-edit-user-email="${u.id}" title="Change email">✉</button>
+                  <button class="btn btn-secondary btn-sm" onclick="window.openResetPwd(${u.id}, '${escapeHtml(u.email)}')" title="Reset Password">🔑</button>
+                  ${u.id !== currentUser.id ? `
+                    <button class="btn btn-danger btn-sm" onclick="window.deleteUser(${u.id}, '${escapeHtml(u.email)}', '${escapeHtml(u.full_name)}')" title="Delete User">🗑</button>
+                  ` : ''}
+                </div>
+              </td>
+            </tr>
+          `).join('');
+          tbody.querySelectorAll('[data-edit-user-email]').forEach((button) => {
+            button.addEventListener('click', async () => {
+              const user = users.find((item) => item.id === Number(button.dataset.editUserEmail));
+              if (!user) return;
+              const nextEmail = await promptDialog({
+                title: 'Change user email',
+                message: organizationEmailDomain
+                  ? `The new email must use @${organizationEmailDomain}.`
+                  : 'Enter a valid email address.',
+                placeholder: organizationEmailDomain
+                  ? `name@${organizationEmailDomain}`
+                  : 'name@example.com',
+                defaultValue: user.email,
+                confirmText: 'Save email',
+              });
+              if (!nextEmail) return;
+              if (
+                organizationEmailDomain
+                && nextEmail.trim().toLowerCase().split('@').pop() !== organizationEmailDomain.toLowerCase()
+              ) {
+                showToast(`Email must use @${organizationEmailDomain}.`, 'error');
+                return;
+              }
+              try {
+                await api.put(`/admin/users/${user.id}`, { email: nextEmail.trim() });
+                showToast('User email updated.', 'success');
+                loadUsers();
+              } catch (error) {
+                showToast(error.message, 'error');
+              }
+            });
+          });
+        } catch (err) {
+          showToast('Failed to load users: ' + err.message, 'error');
+        }
+      }
+
+      document.getElementById('open-create-user-btn').addEventListener('click', () => {
+        document.getElementById('create-user-form').reset();
+        document.getElementById('create-user-modal').classList.add('open');
+      });
+
+      document.getElementById('create-user-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fullName = document.getElementById('create-name').value.trim();
+        const email = document.getElementById('create-email').value.trim();
+        const password = document.getElementById('create-password').value;
+
+        if (!fullName || fullName.length < 2) {
+          showToast('Full name must be at least 2 characters.', 'warning');
+          return;
+        }
+        if (!email.includes('@')) {
+          showToast('Please enter a valid email address.', 'warning');
+          return;
+        }
+        if (
+          organizationEmailDomain
+          && email.toLowerCase().split('@').pop() !== organizationEmailDomain.toLowerCase()
+        ) {
+          showToast(`User email must use @${organizationEmailDomain}.`, 'warning');
+          return;
+        }
+        if (password.length < 8) {
+          showToast('Password must be at least 8 characters long.', 'warning');
+          return;
+        }
+
+        const payload = {
+          full_name: fullName,
+          email: email,
+          role_id: parseInt(document.getElementById('create-role').value),
+          password: password,
+          is_active: document.getElementById('create-active').checked,
+        };
+        try {
+          await api.post('/admin/users', payload);
+          showToast('User created successfully.', 'success');
+          closeModal('create-user-modal');
+          loadUsers();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+
+      window.openResetPwd = function(userId, email) {
+        document.getElementById('reset-pwd-userid').value = userId;
+        document.getElementById('reset-pwd-user-desc').innerText = `Resetting password for: ${email}`;
+        document.getElementById('reset-pwd-input').value = '';
+        document.getElementById('reset-pwd-modal').classList.add('open');
+      };
+
+      document.getElementById('reset-pwd-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const userId = document.getElementById('reset-pwd-userid').value;
+        const newPassword = document.getElementById('reset-pwd-input').value;
+        if (newPassword.length < 8) {
+          showToast('New password must be at least 8 characters.', 'warning');
+          return;
+        }
+        try {
+          await api.post(`/admin/users/${userId}/reset-password`, { new_password: newPassword });
+          showToast('Password updated successfully.', 'success');
+          closeModal('reset-pwd-modal');
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+
+      window.toggleUserActive = async function(userId, newStatus, fullName, currentlyActive) {
+        const action = currentlyActive ? 'disable' : 'activate';
+        const confirmed = await confirmDialog({
+          title: currentlyActive ? 'Disable User Account' : 'Activate User Account',
+          message: currentlyActive
+            ? `Are you sure you want to disable the account for "${fullName}"? They will no longer be able to log in until re-activated.`
+            : `Activate the account for "${fullName}"? They will immediately regain access to the system.`,
+          confirmText: currentlyActive ? 'Disable Account' : 'Activate Account',
+          danger: currentlyActive
+        });
+        if (!confirmed) return;
+        try {
+          await api.put(`/admin/users/${userId}`, { is_active: newStatus });
+          showToast(`User account ${newStatus ? 'activated' : 'disabled'}.`, 'success');
+          loadUsers();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      };
+
+      window.deleteUser = async function(userId, email, fullName) {
+        const confirmed = await confirmDialog({
+          title: 'Delete User Account',
+          message: `Are you sure you want to permanently delete the account for "${fullName}" (${email})?\n\nThis will permanently remove their account, conversations, and feedback history. This action cannot be undone.`,
+          confirmText: 'Delete User',
+          danger: true
+        });
+        if (!confirmed) return;
+        try {
+          await api.delete(`/admin/users/${userId}`);
+          showToast(`User '${email}' deleted.`, 'success');
+          loadUsers();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      };
+
+      document.getElementById('user-search-input').addEventListener('input', debounce(loadUsers, 300));
+      document.getElementById('refresh-users-btn').addEventListener('click', loadUsers);
+
+      await loadRoles();
+      await loadUsers();
+    });
+
+    function debounce(func, delay) {
+      let timer;
+      return (...args) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => func(...args), delay);
+      };
+    }
+  </script>
+</body>
+</html>

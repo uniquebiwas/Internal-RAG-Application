@@ -1,0 +1,1559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Internal AI Knowledge Assistant</title>
+  <link rel="stylesheet" href="/assets/css/styles.css?v=responsive-1">
+  <!-- marked.js for proper markdown rendering -->
+  <script src="https://cdn.jsdelivr.net/npm/marked@9.1.6/marked.min.js"></script>
+  <!-- highlight.js for code syntax highlighting -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/styles/github-dark.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/highlight.min.js"></script>
+  <style>
+    /* =====================================================
+       CHAT LAYOUT
+    ===================================================== */
+    .chat-layout {
+      display: flex;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      width: 100%;
+      background-color: var(--bg-page);
+    }
+
+    /* =====================================================
+       SIDEBAR
+    ===================================================== */
+    .chat-sidebar {
+      width: 280px;
+      background-color: var(--bg-sidebar);
+      color: var(--text-inverse);
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid #1e293b;
+      flex-shrink: 0;
+    }
+
+    .conversation-list {
+      flex-grow: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .conversation-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      color: #cbd5e1;
+      cursor: pointer;
+      font-size: 14px;
+      transition: all 0.15s;
+      text-decoration: none;
+      gap: 8px;
+    }
+
+    .conversation-item:hover {
+      background-color: var(--bg-sidebar-hover);
+      color: #fff;
+    }
+
+    .conversation-item.active {
+      background-color: var(--primary);
+      color: #fff;
+      font-weight: 600;
+      border-left: none;
+      padding-left: 12px;
+    }
+
+    .conv-title {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex-grow: 1;
+    }
+
+    .conv-delete-btn {
+      opacity: 0;
+      background: none;
+      border: none;
+      color: #64748b;
+      cursor: pointer;
+      padding: 4px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      flex-shrink: 0;
+      transition: all 0.15s;
+    }
+
+    .conversation-item:hover .conv-delete-btn {
+      opacity: 1;
+    }
+
+    .conv-delete-btn:hover {
+      color: var(--danger);
+      background-color: rgba(239,68,68,0.15);
+    }
+
+    /* =====================================================
+       CHAT MAIN AREA
+    ===================================================== */
+    .chat-main {
+      flex-grow: 1;
+      display: flex;
+      flex-direction: column;
+      background-color: #f8fafc;
+      position: relative;
+      min-width: 0;
+    }
+
+    .chat-header {
+      height: 60px;
+      border-bottom: 1px solid #e2e8f0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      background-color: #ffffff;
+      z-index: 10;
+      flex-shrink: 0;
+    }
+
+    /* =====================================================
+       MESSAGES SCROLL AREA
+    ===================================================== */
+    .messages-scroll {
+      flex-grow: 1;
+      overflow-y: auto;
+      padding: 32px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      scroll-behavior: smooth;
+    }
+
+    /* =====================================================
+       MESSAGE ROW
+    ===================================================== */
+    .message-row {
+      display: flex;
+      gap: 14px;
+      max-width: 860px;
+      margin: 0 auto;
+      width: 100%;
+      animation: fadeSlideIn 0.25s ease-out;
+    }
+
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .message-row.user {
+      justify-content: flex-end;
+    }
+
+    /* =====================================================
+       AVATARS
+    ===================================================== */
+    .message-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 12px;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .avatar-assistant {
+      background: linear-gradient(135deg, #4f46e5, #0ea5e9);
+      color: #fff;
+      box-shadow: 0 2px 8px rgba(79, 70, 229, 0.35);
+    }
+
+    .avatar-user {
+      background-color: #e2e8f0;
+      color: #0f172a;
+    }
+
+    /* =====================================================
+       MESSAGE BUBBLES
+    ===================================================== */
+    .message-bubble {
+      flex-grow: 1;
+      font-size: 14.5px;
+      line-height: 1.65;
+      color: #0f172a;
+      min-width: 0;
+    }
+
+    .message-bubble.user-bubble {
+      background-color: #4f46e5;
+      color: #ffffff;
+      padding: 12px 18px;
+      border-radius: 20px 20px 4px 20px;
+      max-width: 72%;
+      flex-grow: 0;
+      font-size: 14px;
+      line-height: 1.6;
+      box-shadow: 0 2px 8px rgba(79, 70, 229, 0.25);
+    }
+
+    /* =====================================================
+       MARKDOWN BODY — rendered content inside AI bubble
+    ===================================================== */
+    .markdown-body {
+      word-break: break-word;
+      overflow-wrap: break-word;
+    }
+
+    .markdown-body p {
+      margin: 0 0 10px;
+    }
+
+    .markdown-body p:last-child {
+      margin-bottom: 0;
+    }
+
+    .markdown-body h1,
+    .markdown-body h2,
+    .markdown-body h3,
+    .markdown-body h4 {
+      font-weight: 700;
+      margin: 14px 0 6px;
+      color: #0f172a;
+      line-height: 1.3;
+    }
+
+    .markdown-body h1 { font-size: 20px; border-bottom: 2px solid #e2e8f0; padding-bottom: 6px; }
+    .markdown-body h2 { font-size: 17px; }
+    .markdown-body h3 { font-size: 15px; }
+    .markdown-body h4 { font-size: 14px; color: #475569; }
+
+    .markdown-body ul,
+    .markdown-body ol {
+      padding-left: 22px;
+      margin: 8px 0 10px;
+    }
+
+    .markdown-body li {
+      margin-bottom: 4px;
+      line-height: 1.6;
+    }
+
+    .markdown-body strong { font-weight: 700; }
+    .markdown-body em { font-style: italic; color: #475569; }
+
+    .markdown-body a {
+      color: #4f46e5;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .markdown-body hr {
+      border: none;
+      border-top: 1px solid #e2e8f0;
+      margin: 14px 0;
+    }
+
+    /* Blockquotes */
+    .markdown-body blockquote {
+      border-left: 4px solid #818cf8;
+      background-color: #eef2ff;
+      margin: 10px 0;
+      padding: 10px 16px;
+      border-radius: 0 8px 8px 0;
+      color: #3730a3;
+      font-size: 14px;
+    }
+
+    .markdown-body blockquote p {
+      margin: 0;
+    }
+
+    /* Inline code */
+    .markdown-body code:not(pre code) {
+      background-color: #e2e8f0;
+      color: #0f172a;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+      font-size: 13px;
+    }
+
+    /* Code blocks */
+    .markdown-body pre {
+      background: #1e293b;
+      border-radius: 10px;
+      margin: 12px 0;
+      overflow: hidden;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    }
+
+    .code-block-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 14px;
+      background: #0f172a;
+      border-bottom: 1px solid #334155;
+    }
+
+    .code-lang-label {
+      font-size: 11px;
+      color: #94a3b8;
+      font-family: monospace;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .code-copy-btn {
+      background: none;
+      border: 1px solid #334155;
+      color: #94a3b8;
+      font-size: 11px;
+      padding: 2px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.15s;
+      font-family: inherit;
+    }
+
+    .code-copy-btn:hover {
+      background: #334155;
+      color: #f8fafc;
+    }
+
+    .markdown-body pre code {
+      display: block;
+      padding: 14px 16px;
+      font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+      font-size: 13px;
+      line-height: 1.6;
+      overflow-x: auto;
+      color: #f8fafc;
+      background: transparent;
+    }
+
+    /* Tables */
+    .markdown-body table {
+      border-collapse: collapse;
+      width: 100%;
+      margin: 10px 0;
+      font-size: 13px;
+    }
+
+    .markdown-body th {
+      background: #f1f5f9;
+      padding: 8px 12px;
+      border: 1px solid #e2e8f0;
+      font-weight: 600;
+      text-align: left;
+    }
+
+    .markdown-body td {
+      padding: 8px 12px;
+      border: 1px solid #e2e8f0;
+    }
+
+    .markdown-body tr:nth-child(even) td {
+      background: #f8fafc;
+    }
+
+    /* =====================================================
+       CITATIONS PANEL
+    ===================================================== */
+    .citations-panel {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px dashed #e2e8f0;
+    }
+
+    .citations-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .citations-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .citation-chip {
+      background-color: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: all 0.15s;
+      gap: 10px;
+    }
+
+    .citation-chip:hover {
+      border-color: #4f46e5;
+      background-color: #eef2ff;
+      transform: translateY(-1px);
+      box-shadow: 0 2px 6px rgba(79, 70, 229, 0.12);
+    }
+
+    .citation-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-grow: 1;
+      min-width: 0;
+    }
+
+    .citation-icon {
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .citation-info {
+      min-width: 0;
+    }
+
+    .citation-title {
+      font-weight: 600;
+      color: #3730a3;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 13px;
+    }
+
+    .citation-meta {
+      font-size: 11px;
+      color: #64748b;
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .citation-meta span {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .citation-verify {
+      color: #4f46e5;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* =====================================================
+       MESSAGE ACTIONS
+    ===================================================== */
+    .message-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+
+    .action-btn {
+      background: none;
+      border: 1px solid #e2e8f0;
+      border-radius: 20px;
+      padding: 4px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      color: #64748b;
+      transition: all 0.15s;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-family: inherit;
+    }
+
+    .action-btn:hover {
+      background-color: #f1f5f9;
+      color: #0f172a;
+      border-color: #cbd5e1;
+    }
+
+    .action-btn.active {
+      background-color: #eef2ff;
+      border-color: #4f46e5;
+      color: #4f46e5;
+    }
+
+    .action-btn.copied {
+      background-color: #ecfdf5;
+      border-color: #10b981;
+      color: #065f46;
+    }
+
+    /* =====================================================
+       INPUT DOCK
+    ===================================================== */
+    .input-dock {
+      padding: 12px 24px 20px;
+      background: linear-gradient(180deg, rgba(248,250,252,0) 0%, #f8fafc 25%);
+      flex-shrink: 0;
+    }
+
+    .input-container {
+      max-width: 860px;
+      margin: 0 auto;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 10px 14px;
+      display: flex;
+      gap: 12px;
+      background-color: #fff;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .input-container:focus-within {
+      border-color: #4f46e5;
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12), 0 2px 12px rgba(0,0,0,0.06);
+    }
+
+    .chat-textarea {
+      flex-grow: 1;
+      border: none;
+      resize: none;
+      font-family: inherit;
+      font-size: 14px;
+      max-height: 160px;
+      outline: none;
+      line-height: 1.55;
+      background: transparent;
+      color: #0f172a;
+    }
+
+    .chat-textarea::placeholder {
+      color: #94a3b8;
+    }
+
+    .send-btn {
+      background-color: #4f46e5;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      width: 36px;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      align-self: flex-end;
+      transition: background 0.15s, transform 0.1s;
+      flex-shrink: 0;
+    }
+
+    .send-btn:hover:not(:disabled) {
+      background-color: #4338ca;
+      transform: scale(1.05);
+    }
+
+    .send-btn:disabled {
+      background-color: #e2e8f0;
+      color: #94a3b8;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .input-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      max-width: 860px;
+      margin: 6px auto 0;
+      font-size: 11px;
+      color: #94a3b8;
+      padding: 0 4px;
+    }
+
+    /* =====================================================
+       EMPTY / WELCOME STATE
+    ===================================================== */
+    .empty-state {
+      max-width: 620px;
+      margin: auto;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      padding: 20px;
+    }
+
+    .empty-icon {
+      width: 56px;
+      height: 56px;
+      background: linear-gradient(135deg, #4f46e5, #0ea5e9);
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+      box-shadow: 0 4px 16px rgba(79, 70, 229, 0.3);
+    }
+
+    .empty-title {
+      font-size: 22px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.3;
+    }
+
+    .empty-subtitle {
+      font-size: 14px;
+      color: #64748b;
+      max-width: 440px;
+    }
+
+    .suggested-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      width: 100%;
+      margin-top: 8px;
+    }
+
+    .suggested-card {
+      padding: 14px 16px;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      text-align: left;
+      font-size: 13px;
+      background-color: #ffffff;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .suggested-card:hover {
+      border-color: #4f46e5;
+      background-color: #eef2ff;
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(79,70,229,0.12);
+    }
+
+    .suggested-card-icon {
+      font-size: 18px;
+    }
+
+    .suggested-card-title {
+      font-weight: 600;
+      color: #0f172a;
+    }
+
+    .suggested-card-desc {
+      font-size: 12px;
+      color: #64748b;
+    }
+
+    /* =====================================================
+       SUGGESTION CHIPS (after insufficient-info answer)
+    ===================================================== */
+    .suggestion-chips {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+
+    .chip-btn {
+      background-color: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      border-radius: 20px;
+      padding: 5px 14px;
+      font-size: 12px;
+      cursor: pointer;
+      color: #475569;
+      transition: all 0.15s;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .chip-btn:hover {
+      background-color: #eef2ff;
+      border-color: #4f46e5;
+      color: #4f46e5;
+    }
+
+    /* =====================================================
+       TYPING INDICATOR
+    ===================================================== */
+    .typing-dots {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+      padding: 4px 0;
+    }
+
+    .typing-dots span {
+      width: 7px;
+      height: 7px;
+      background-color: #94a3b8;
+      border-radius: 50%;
+      animation: bounce 1.2s infinite;
+    }
+
+    .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+    @keyframes bounce {
+      0%, 60%, 100% { transform: translateY(0); }
+      30%            { transform: translateY(-6px); }
+    }
+
+    /* =====================================================
+       AUTH OVERLAY
+    ===================================================== */
+    .auth-overlay {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 500;
+    }
+
+    .auth-card {
+      background-color: #ffffff;
+      border-radius: 20px;
+      padding: 40px;
+      width: 100%;
+      max-width: 420px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    }
+
+    .auth-logo {
+      background: linear-gradient(135deg, #4f46e5, #0ea5e9);
+      color: #fff;
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 20px;
+      margin-bottom: 14px;
+      box-shadow: 0 4px 16px rgba(79,70,229,0.4);
+    }
+
+    /* =====================================================
+       NOTICE / INFO BANNER  (renders > ℹ️ blockquote)
+    ===================================================== */
+    .notice-banner {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-left: 4px solid #3b82f6;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 13px;
+      color: #1e40af;
+      margin: 10px 0;
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+    }
+  </style>
+</head>
+<body>
+  <!-- ══════════════════════════════════════
+       LOGIN OVERLAY
+  ══════════════════════════════════════ -->
+  <div class="auth-overlay" id="auth-overlay" style="display: none;">
+    <div class="auth-card">
+      <div style="text-align: center; margin-bottom: 28px;">
+        <div class="auth-logo">AI</div>
+        <h2 style="font-size: 22px; font-weight: 700; color: #0f172a;">Internal AI Assistant</h2>
+        <p style="font-size: 13px; color: #64748b; margin-top: 6px;">Sign in with your enterprise credentials</p>
+      </div>
+
+      <form id="login-form">
+        <div class="form-group">
+          <label class="form-label">Email Address</label>
+          <input type="email" id="login-email" class="form-control" required placeholder="you@enterprise.internal" autocomplete="username">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Password</label>
+          <input type="password" id="login-password" class="form-control" required placeholder="Enter your password" autocomplete="current-password">
+        </div>
+        <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 12px; padding: 10px; font-size: 15px;" id="login-submit-btn">
+          Sign In
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════
+       MAIN CHAT APPLICATION
+  ══════════════════════════════════════ -->
+  <div class="chat-layout" id="chat-app" style="display: none;">
+
+    <!-- ── SIDEBAR ── -->
+    <aside class="chat-sidebar">
+      <div class="sidebar-header">
+        <div class="logo-badge">AI</div>
+        <div>
+          <div class="sidebar-title">Enterprise Assistant</div>
+          <div class="sidebar-subtitle">Organizational Knowledge</div>
+        </div>
+      </div>
+
+      <div style="padding: 12px 10px 6px;">
+        <button class="btn btn-primary" style="width: 100%; justify-content: center; font-size: 13px; border-radius: 10px;" id="new-chat-btn">
+          + New Conversation
+        </button>
+      </div>
+
+      <div style="padding: 6px 10px 4px;">
+        <input type="text" id="conv-search" class="form-control"
+          style="background: #1e293b; border-color: #334155; color: #fff; font-size: 12px; padding: 7px 10px; border-radius: 8px;"
+          placeholder="🔍  Search conversations...">
+      </div>
+
+      <div class="conversation-list" id="conversations-container">
+        <!-- Rendered dynamically -->
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="user-profile">
+          <div class="user-avatar" id="user-avatar-tag">U</div>
+          <div class="user-meta">
+            <div class="name" id="user-display-name">User</div>
+            <div class="role" id="user-display-role">MEMBER</div>
+          </div>
+        </div>
+        <div style="display: flex; gap: 4px;">
+          <a href="/admin" class="btn btn-secondary btn-sm" id="admin-portal-link"
+             style="display: none; padding: 6px 10px; font-size: 12px;" title="Admin Portal">⚙️</a>
+          <button class="btn btn-secondary btn-sm" id="user-logout-btn"
+                  style="padding: 6px 10px; font-size: 12px;" title="Sign Out">🚪</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ── CHAT MAIN ── -->
+    <main class="chat-main">
+      <header class="chat-header">
+        <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+          <h2 id="current-conv-title" style="font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+            Internal AI Assistant
+          </h2>
+          <span class="badge badge-success" style="font-size: 10px; white-space: nowrap;">Grounded RAG</span>
+        </div>
+        <div style="display: flex; gap: 6px; flex-shrink: 0;">
+          <button class="btn btn-secondary btn-sm" id="rename-conv-btn" title="Rename Conversation" style="font-size: 13px;">✏️ Rename</button>
+          <button class="btn btn-secondary btn-sm" id="clear-conv-btn" title="Delete Conversation" style="font-size: 13px; color: #ef4444;">🗑️ Delete</button>
+        </div>
+      </header>
+
+      <!-- Messages -->
+      <div class="messages-scroll" id="messages-container">
+        <!-- Rendered dynamically -->
+      </div>
+
+      <!-- Input Bar -->
+      <div class="input-dock">
+        <div class="input-container">
+          <textarea
+            id="chat-input"
+            class="chat-textarea"
+            rows="1"
+            maxlength="4000"
+            placeholder="Ask a question about internal policies, deployment procedures, SOPs, or guidelines..."
+          ></textarea>
+          <button class="send-btn" id="send-msg-btn" title="Send (Enter)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="22" y1="2" x2="11" y2="13"></line>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+          </button>
+        </div>
+        <div class="input-footer">
+          <span>AI answers are grounded strictly in your organization's uploaded documentation.</span>
+          <span id="char-counter" style="font-variant-numeric: tabular-nums;">0 / 4000</span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ══════════════════════════════════════
+       CITATION DETAIL MODAL
+  ══════════════════════════════════════ -->
+  <div class="modal-backdrop" id="citation-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title" id="citation-modal-title">Source Citation</h3>
+        <button class="modal-close" onclick="closeModal('citation-modal')">&times;</button>
+      </div>
+      <div id="citation-modal-body"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { api, showToast, confirmDialog, promptDialog, escapeHtml } from '/assets/js/api.js';
+    import { checkAuth, login, logout, getCurrentUser } from '/assets/js/auth.js';
+
+    // ── Configure marked.js ──────────────────────────────
+    const renderer = new marked.Renderer();
+
+    // Custom code block renderer with copy button + syntax highlight
+    renderer.code = function(code, language) {
+      const lang = language || 'text';
+      let highlighted = code;
+      try {
+        if (language && hljs.getLanguage(language)) {
+          highlighted = hljs.highlight(code, { language }).value;
+        } else {
+          highlighted = hljs.highlightAuto(code).value;
+        }
+      } catch (e) {
+        highlighted = escapeHtml(code);
+      }
+
+      const id = 'cb-' + Math.random().toString(36).slice(2, 8);
+      return `
+        <div class="code-block-wrapper">
+          <div class="code-block-header">
+            <span class="code-lang-label">${escapeHtml(lang)}</span>
+            <button class="code-copy-btn" onclick="window.copyCodeBlock('${id}')">Copy</button>
+          </div>
+          <pre><code id="${id}" class="hljs language-${escapeHtml(lang)}">${highlighted}</code></pre>
+        </div>
+      `;
+    };
+
+    marked.setOptions({
+      renderer,
+      breaks: true,
+      gfm: true,
+      mangle: false,
+      headerIds: false,
+    });
+
+    // ── State ────────────────────────────────────────────
+    let currentConversationId = null;
+    let currentUser = null;
+
+    // ── Global helpers ───────────────────────────────────
+    window.closeModal = function(id) {
+      document.getElementById(id).classList.remove('open');
+    };
+
+    window.copyCodeBlock = function(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      navigator.clipboard.writeText(el.innerText).then(() => {
+        showToast('Code copied to clipboard.', 'success');
+      });
+    };
+
+    // ── Boot ─────────────────────────────────────────────
+    document.addEventListener('DOMContentLoaded', async () => {
+      const token = localStorage.getItem('access_token');
+      if (!token) {
+        showAuthOverlay();
+      } else {
+        currentUser = await checkAuth();
+        if (!currentUser) {
+          showAuthOverlay();
+        } else {
+          initUserApp();
+        }
+      }
+
+      function showAuthOverlay() {
+        document.getElementById('auth-overlay').style.display = 'flex';
+        document.getElementById('chat-app').style.display = 'none';
+      }
+
+      // ── Login Form ──────────────────────────────────────
+      document.getElementById('login-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const email = document.getElementById('login-email').value.trim();
+        const pwd   = document.getElementById('login-password').value;
+        const btn   = document.getElementById('login-submit-btn');
+
+        if (!email || !pwd) {
+          showToast('Please enter both email and password.', 'warning');
+          return;
+        }
+
+        btn.disabled  = true;
+        btn.innerText = 'Signing In…';
+
+        try {
+          currentUser = await login(email, pwd);
+          if (currentUser.role && currentUser.role.name === 'super_admin') {
+            window.location.href = '/admin/platform.html';
+            return;
+          }
+          if (currentUser.role && ['admin', 'org_admin'].includes(currentUser.role.name)) {
+            window.location.href = '/admin/index.html';
+            return;
+          }
+          document.getElementById('auth-overlay').style.display = 'none';
+          initUserApp();
+        } catch (err) {
+          btn.disabled  = false;
+          btn.innerText = 'Sign In';
+        }
+      });
+
+      // ── Init App ────────────────────────────────────────
+      function initUserApp() {
+        document.getElementById('chat-app').style.display = 'flex';
+
+        // Profile info
+        const displayName = currentUser.full_name || 'User';
+        document.getElementById('user-display-name').innerText = displayName;
+        document.getElementById('user-display-role').innerText = currentUser.role
+          ? currentUser.role.name.toUpperCase() : 'USER';
+        document.getElementById('user-avatar-tag').innerText = displayName.slice(0, 2).toUpperCase();
+
+        if (currentUser.role && ['admin', 'org_admin'].includes(currentUser.role.name)) {
+          document.getElementById('admin-portal-link').style.display = 'inline-flex';
+        }
+
+        // Logout with confirmation
+        document.getElementById('user-logout-btn').addEventListener('click', logout);
+
+        document.getElementById('new-chat-btn').addEventListener('click', createNewConversation);
+        document.getElementById('send-msg-btn').addEventListener('click', handleSendMessage);
+
+        // Textarea: auto-expand + char counter
+        const textarea    = document.getElementById('chat-input');
+        const charCounter = document.getElementById('char-counter');
+
+        textarea.addEventListener('input', () => {
+          // Auto-expand
+          textarea.style.height = 'auto';
+          textarea.style.height = Math.min(textarea.scrollHeight, 160) + 'px';
+
+          // Counter
+          const len = textarea.value.length;
+          charCounter.innerText = `${len} / 4000`;
+          if (len >= 4000) {
+            charCounter.style.color = '#ef4444';
+            charCounter.style.fontWeight = '700';
+          } else if (len > 3500) {
+            charCounter.style.color = '#f59e0b';
+            charCounter.style.fontWeight = '600';
+          } else {
+            charCounter.style.color = '#94a3b8';
+            charCounter.style.fontWeight = 'normal';
+          }
+        });
+
+        textarea.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            handleSendMessage();
+          }
+        });
+
+        document.getElementById('conv-search').addEventListener('input', debounce(loadConversations, 300));
+        document.getElementById('rename-conv-btn').addEventListener('click', renameCurrentConversation);
+        document.getElementById('clear-conv-btn').addEventListener('click', deleteCurrentConversation);
+
+        loadConversations();
+      }
+
+      // ── Conversations ───────────────────────────────────
+      async function loadConversations() {
+        try {
+          const search   = document.getElementById('conv-search').value.trim();
+          const endpoint = search
+            ? `/conversations?search=${encodeURIComponent(search)}`
+            : '/conversations';
+          const convs = await api.get(endpoint);
+
+          const container = document.getElementById('conversations-container');
+          if (convs.length === 0) {
+            container.innerHTML = `
+              <div style="text-align: center; color: #475569; font-size: 12px; margin-top: 24px; line-height: 1.6;">
+                ${search ? '🔍 No matching conversations.' : 'No conversations yet.<br>Start a new one above.'}
+              </div>`;
+            if (!currentConversationId) renderEmptyState();
+            return;
+          }
+
+          container.innerHTML = convs.map(c => `
+            <div class="conversation-item ${c.id === currentConversationId ? 'active' : ''}"
+                 onclick="window.selectConversation(${c.id})">
+              <span class="conv-title">${escapeHtml(c.title)}</span>
+              <button class="conv-delete-btn"
+                      onclick="event.stopPropagation(); window.deleteConversationById(${c.id})"
+                      title="Delete">✕</button>
+            </div>
+          `).join('');
+
+          if (!currentConversationId && convs.length > 0) {
+            window.selectConversation(convs[0].id);
+          }
+        } catch (err) {
+          showToast('Failed to load conversations: ' + err.message, 'error');
+        }
+      }
+
+      window.selectConversation = async function(id) {
+        currentConversationId = id;
+        loadConversations();
+
+        const container = document.getElementById('messages-container');
+        container.innerHTML = `
+          <div style="text-align: center; color: #94a3b8; font-size: 13px; margin-top: 60px;">
+            <div class="typing-dots" style="justify-content: center;">
+              <span></span><span></span><span></span>
+            </div>
+            <div style="margin-top: 10px;">Loading conversation…</div>
+          </div>`;
+
+        try {
+          const detail = await api.get(`/conversations/${id}`);
+          document.getElementById('current-conv-title').innerText = detail.title;
+
+          if (detail.messages.length === 0) {
+            renderEmptyState();
+          } else {
+            container.innerHTML = detail.messages.map(m => renderMessageHtml(m)).join('');
+            scrollToBottom();
+          }
+        } catch (err) {
+          showToast('Failed to load messages: ' + err.message, 'error');
+        }
+      };
+
+      async function createNewConversation() {
+        try {
+          const conv = await api.post('/conversations', { title: 'New Conversation' });
+          currentConversationId = conv.id;
+          await loadConversations();
+          renderEmptyState();
+          document.getElementById('current-conv-title').innerText = 'New Conversation';
+          document.getElementById('chat-input').focus();
+        } catch (err) {
+          showToast('Could not start new chat: ' + err.message, 'error');
+        }
+      }
+
+      // ── Empty / Welcome state ───────────────────────────
+      function renderEmptyState() {
+        const firstName = (currentUser?.full_name || 'there').split(' ')[0];
+        const container = document.getElementById('messages-container');
+        container.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">💡</div>
+            <h2 class="empty-title">Hello, ${escapeHtml(firstName)}!</h2>
+            <p class="empty-subtitle">
+              Ask me anything about your organization's policies, SOPs, deployment guides,
+              and internal documentation.
+            </p>
+            <div class="suggested-grid">
+              <div class="suggested-card" onclick="window.askSuggested('What is our organization\\'s leave and vacation policy?')">
+                <span class="suggested-card-icon">📋</span>
+                <span class="suggested-card-title">Leave Policy</span>
+                <span class="suggested-card-desc">Vacation, sick leave, and PTO rules</span>
+              </div>
+              <div class="suggested-card" onclick="window.askSuggested('Explain the deployment and release procedure.')">
+                <span class="suggested-card-icon">🚀</span>
+                <span class="suggested-card-title">Deployment SOP</span>
+                <span class="suggested-card-desc">Release steps and change management</span>
+              </div>
+              <div class="suggested-card" onclick="window.askSuggested('What are our database backup procedures and frequency?')">
+                <span class="suggested-card-icon">💾</span>
+                <span class="suggested-card-title">Backup Procedures</span>
+                <span class="suggested-card-desc">Database backup schedule and policy</span>
+              </div>
+              <div class="suggested-card" onclick="window.askSuggested('Summarize our employee onboarding process.')">
+                <span class="suggested-card-icon">👥</span>
+                <span class="suggested-card-title">Employee Onboarding</span>
+                <span class="suggested-card-desc">New hire steps and checklist</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      window.askSuggested = function(question) {
+        const textarea = document.getElementById('chat-input');
+        textarea.value = question;
+        textarea.dispatchEvent(new Event('input'));
+        handleSendMessage();
+      };
+
+      // ── Send Message ────────────────────────────────────
+      async function handleSendMessage() {
+        const input = document.getElementById('chat-input');
+        const text  = input.value.trim();
+
+        if (!text) {
+          showToast('Please type a question before sending.', 'warning');
+          input.focus();
+          return;
+        }
+
+        if (text.length > 4000) {
+          showToast('Question exceeds the 4,000 character limit.', 'warning');
+          return;
+        }
+
+        // Create conversation if needed
+        if (!currentConversationId) {
+          try {
+            const conv = await api.post('/conversations', { title: 'New Conversation' });
+            currentConversationId = conv.id;
+          } catch (err) {
+            showToast('Failed to create conversation: ' + err.message, 'error');
+            return;
+          }
+        }
+
+        const container = document.getElementById('messages-container');
+
+        // Clear empty state
+        if (container.querySelector('.empty-state')) {
+          container.innerHTML = '';
+        }
+
+        // Append user message
+        container.insertAdjacentHTML('beforeend', `
+          <div class="message-row user">
+            <div class="message-bubble user-bubble">${escapeHtml(text)}</div>
+          </div>
+        `);
+
+        // Reset input
+        input.value = '';
+        input.style.height = 'auto';
+        const charCounter = document.getElementById('char-counter');
+        if (charCounter) {
+          charCounter.innerText = '0 / 4000';
+          charCounter.style.color = '#94a3b8';
+        }
+
+        scrollToBottom();
+
+        // Typing indicator
+        const typingId = 'typing-' + Date.now();
+        container.insertAdjacentHTML('beforeend', `
+          <div class="message-row" id="${typingId}">
+            <div class="message-avatar avatar-assistant">AI</div>
+            <div class="message-bubble">
+              <div class="typing-dots">
+                <span></span><span></span><span></span>
+              </div>
+              <div style="font-size: 12px; color: #94a3b8; margin-top: 6px;">
+                Reviewing internal documents…
+              </div>
+            </div>
+          </div>
+        `);
+        scrollToBottom();
+
+        const sendBtn = document.getElementById('send-msg-btn');
+        sendBtn.disabled = true;
+
+        try {
+          const res = await api.post(`/chat/${currentConversationId}/messages`, { content: text });
+          document.getElementById(typingId)?.remove();
+          container.insertAdjacentHTML('beforeend', renderMessageHtml(res));
+          scrollToBottom();
+          loadConversations();
+        } catch (err) {
+          const el = document.getElementById(typingId);
+          if (el) {
+            el.innerHTML = `
+              <div class="message-avatar avatar-assistant">AI</div>
+              <div class="message-bubble">
+                <div style="color: #ef4444; font-size: 14px;">
+                  ⚠️ Error: ${escapeHtml(err.message)}
+                </div>
+              </div>
+            `;
+          }
+        } finally {
+          sendBtn.disabled = false;
+          input.focus();
+        }
+      }
+
+      // ── Render Message HTML ─────────────────────────────
+      function renderMessageHtml(msg) {
+        if (msg.role === 'user') {
+          return `
+            <div class="message-row user">
+              <div class="message-bubble user-bubble">${escapeHtml(msg.content)}</div>
+            </div>
+          `;
+        }
+
+        // Citations
+        let citationsHtml = '';
+        if (msg.citations && msg.citations.length > 0) {
+          const chips = msg.citations.map((c, idx) => {
+            const docTitle  = escapeHtml(c.document_title || 'Document');
+            const docFile   = escapeHtml(c.document_filename || '');
+            const pageStr   = c.page_number ? `Page ${c.page_number}` : '';
+            const sectionStr= c.section_title ? escapeHtml(c.section_title) : '';
+            const score     = c.similarity_score ? `${(c.similarity_score * 100).toFixed(0)}% match` : '';
+            const metaParts = [pageStr, sectionStr, score].filter(Boolean);
+            const dataAttr  = JSON.stringify(c).replace(/'/g, '&apos;');
+
+            return `
+              <div class="citation-chip" onclick='window.viewCitation(${dataAttr})'>
+                <div class="citation-left">
+                  <span class="citation-icon">📄</span>
+                  <div class="citation-info">
+                    <div class="citation-title">[${idx + 1}] ${docTitle}</div>
+                    ${metaParts.length ? `<div class="citation-meta">${metaParts.map(p => `<span>${p}</span>`).join('<span style="color:#cbd5e1;">·</span>')}</div>` : ''}
+                  </div>
+                </div>
+                <span class="citation-verify">Verify ↗</span>
+              </div>
+            `;
+          }).join('');
+
+          citationsHtml = `
+            <div class="citations-panel">
+              <div class="citations-label">📚 Source Documents (${msg.citations.length})</div>
+              <div class="citations-grid">${chips}</div>
+            </div>
+          `;
+        }
+
+        // Suggestion chips (shown when answer is "insufficient")
+        let suggestionsHtml = '';
+        if (msg.role === 'assistant') {
+          const lower = (msg.content || '').toLowerCase();
+          if (
+            lower.includes('insufficient information') ||
+            lower.includes('could not find') ||
+            lower.includes('could not generate reliable general guidance') ||
+            lower.includes('search with different')
+          ) {
+            suggestionsHtml = `
+              <div class="suggestion-chips">
+                <button class="chip-btn" onclick="window.askSuggested('Can you search for any related internal policies or documents?')">
+                  🔍 Search Related Policies
+                </button>
+                <button class="chip-btn" onclick="window.askSuggested('What documents are currently indexed in the system?')">
+                  📄 Available Documents
+                </button>
+                <button class="chip-btn" onclick="window.askSuggested('Can you explain our deployment and backup SOPs?')">
+                  🚀 Deployment &amp; Backup SOPs
+                </button>
+              </div>
+            `;
+          }
+        }
+
+        // Feedback state
+        const isUp   = msg.feedback && msg.feedback.rating === 'thumbs_up';
+        const isDown = msg.feedback && msg.feedback.rating === 'thumbs_down';
+
+        return `
+          <div class="message-row">
+            <div class="message-avatar avatar-assistant">AI</div>
+            <div class="message-bubble">
+              <div class="markdown-body">${renderMarkdown(msg.content)}</div>
+              ${citationsHtml}
+              ${suggestionsHtml}
+              <div class="message-actions">
+                <button class="action-btn ${isUp ? 'active' : ''}"
+                        onclick="window.sendFeedback(${msg.id}, 'thumbs_up')">
+                  👍 Helpful
+                </button>
+                <button class="action-btn ${isDown ? 'active' : ''}"
+                        onclick="window.sendFeedback(${msg.id}, 'thumbs_down')">
+                  👎 Inaccurate
+                </button>
+                <button class="action-btn" id="copy-btn-${msg.id}"
+                        onclick="window.copyAnswer(${msg.id}, ${JSON.stringify(msg.content).replace(/'/g, '&apos;')})">
+                  📋 Copy
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // ── Markdown Renderer ───────────────────────────────
+      function renderMarkdown(text) {
+        if (!text) return '';
+        try {
+          return marked.parse(text);
+        } catch (e) {
+          return escapeHtml(text);
+        }
+      }
+
+      // ── Citation Modal ──────────────────────────────────
+      window.viewCitation = function(citation) {
+        const modal = document.getElementById('citation-modal');
+        document.getElementById('citation-modal-title').innerText =
+          `📄 ${citation.document_title || citation.document_filename || 'Source Document'}`;
+
+        const score = citation.similarity_score
+          ? `<div><strong>Similarity:</strong> ${(citation.similarity_score * 100).toFixed(1)}% match</div>`
+          : '';
+
+        document.getElementById('citation-modal-body').innerHTML = `
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; font-size: 13px; background: #f8fafc; border-radius: 10px; padding: 14px;">
+            <div><strong>File:</strong> ${escapeHtml(citation.document_filename || 'N/A')}</div>
+            <div><strong>Page:</strong> ${citation.page_number || 'N/A'}</div>
+            <div><strong>Section:</strong> ${escapeHtml(citation.section_title || 'General')}</div>
+            ${score}
+          </div>
+          <div style="font-weight: 600; font-size: 13px; margin-bottom: 8px; color: #0f172a;">
+            Relevant Excerpt:
+          </div>
+          <div style="background: #1e293b; color: #f8fafc; border-radius: 10px; padding: 16px; font-size: 13px; font-family: 'Cascadia Code', 'Consolas', monospace; white-space: pre-wrap; max-height: 260px; overflow-y: auto; line-height: 1.6;">
+${escapeHtml(citation.snippet || 'No excerpt available.')}
+          </div>
+          <div style="margin-top: 16px; display: flex; justify-content: flex-end; gap: 8px;">
+            <a href="/api/admin/documents/${citation.document_id}/download"
+               target="_blank" class="btn btn-secondary btn-sm">
+              ⬇️ Download Document
+            </a>
+            <button class="btn btn-secondary btn-sm" onclick="closeModal('citation-modal')">
+              Close
+            </button>
+          </div>
+        `;
+        modal.classList.add('open');
+      };
+
+      // ── Feedback ────────────────────────────────────────
+      window.sendFeedback = async function(messageId, rating) {
+        try {
+          await api.post(`/chat/messages/${messageId}/feedback`, { rating });
+          showToast('Thank you for your feedback!', 'success');
+          window.selectConversation(currentConversationId);
+        } catch (e) {
+          showToast('Failed to record feedback: ' + e.message, 'error');
+        }
+      };
+
+      // ── Copy Answer ─────────────────────────────────────
+      window.copyAnswer = function(msgId, text) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast('Answer copied to clipboard.', 'success');
+          const btn = document.getElementById('copy-btn-' + msgId);
+          if (btn) {
+            btn.classList.add('copied');
+            btn.innerText = '✅ Copied';
+            setTimeout(() => {
+              btn.classList.remove('copied');
+              btn.innerHTML = '📋 Copy';
+            }, 2000);
+          }
+        }).catch(() => {
+          showToast('Could not copy to clipboard.', 'error');
+        });
+      };
+
+      // ── Delete Conversation ─────────────────────────────
+      window.deleteConversationById = async function(id) {
+        const confirmed = await confirmDialog({
+          title:       'Delete Conversation',
+          message:     'This will permanently delete the conversation and all its messages. This action cannot be undone.',
+          confirmText: 'Delete',
+          danger:      true
+        });
+        if (!confirmed) return;
+
+        try {
+          await api.delete(`/conversations/${id}`);
+          showToast('Conversation deleted.', 'success');
+          if (currentConversationId === id) {
+            currentConversationId = null;
+          }
+          loadConversations();
+        } catch (e) {
+          showToast(e.message, 'error');
+        }
+      };
+
+      async function deleteCurrentConversation() {
+        if (!currentConversationId) {
+          showToast('No active conversation to delete.', 'warning');
+          return;
+        }
+        window.deleteConversationById(currentConversationId);
+      }
+
+      // ── Rename Conversation ─────────────────────────────
+      async function renameCurrentConversation() {
+        if (!currentConversationId) {
+          showToast('No active conversation to rename.', 'warning');
+          return;
+        }
+        const currentTitle = document.getElementById('current-conv-title').innerText || 'Conversation';
+        const newTitle = await promptDialog({
+          title:        'Rename Conversation',
+          message:      'Enter a new descriptive title for this conversation:',
+          defaultValue: currentTitle,
+          placeholder:  'e.g. Leave Policy Discussion',
+          confirmText:  'Rename'
+        });
+        if (!newTitle || !newTitle.trim()) return;
+        try {
+          await api.patch(`/conversations/${currentConversationId}`, { title: newTitle.trim() });
+          showToast('Conversation renamed.', 'success');
+          document.getElementById('current-conv-title').innerText = newTitle.trim();
+          loadConversations();
+        } catch (e) {
+          showToast(e.message, 'error');
+        }
+      }
+
+      // ── Scroll helper ───────────────────────────────────
+      function scrollToBottom() {
+        const container = document.getElementById('messages-container');
+        container.scrollTop = container.scrollHeight;
+      }
+    });
+
+    // ── Debounce ─────────────────────────────────────────
+    function debounce(func, delay) {
+      let timer;
+      return (...args) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => func(...args), delay);
+      };
+    }
+  </script>
+</body>
+</html>

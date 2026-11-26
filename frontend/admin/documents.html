@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Document Management – Enterprise RAG</title>
+  <link rel="stylesheet" href="/assets/css/styles.css?v=responsive-1">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo-badge">AI</div>
+        <div>
+          <div class="sidebar-title">Enterprise RAG</div>
+          <div class="sidebar-subtitle">Administration Portal</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a href="/admin/index.html" class="nav-item">📊 Overview</a>
+        <a href="/admin/documents.html" class="nav-item active">📄 Documents</a>
+        <a href="/admin/users.html" class="nav-item">👥 Users & Roles</a>
+        <a href="/admin/ai-settings.html" class="nav-item">⚙️ AI Configuration</a>
+        <a href="/admin/audit.html" class="nav-item">🛡️ Audit Logs</a>
+        <div style="height: 1px; background: #1e293b; margin: 8px 0;"></div>
+        <a href="/chat" class="nav-item">💬 Switch to User Chat</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-profile">
+          <div class="user-avatar" id="user-profile-avatar">AD</div>
+          <div class="user-meta">
+            <div class="name" id="user-profile-name">Admin User</div>
+            <div class="role" id="user-profile-role">ADMINISTRATOR</div>
+          </div>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="logout-btn" title="Logout">🚪</button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <h1 class="topbar-title">Document Management</h1>
+        <div class="topbar-actions">
+          <button class="btn btn-primary btn-sm" id="open-upload-btn">⬆ Upload Documents</button>
+        </div>
+      </header>
+
+      <main class="content-area">
+        <!-- Upload Card (Collapsible) -->
+        <div class="card" id="upload-card" style="margin-bottom: 24px;">
+          <h2 style="font-size: 15px; font-weight: 600; margin-bottom: 12px;">Ingest Internal Documentation</h2>
+          <div class="dropzone" id="dropzone">
+            <div class="dropzone-icon">📁</div>
+            <div style="font-weight: 600; font-size: 14px;">Drag & Drop PDF or DOCX files here</div>
+            <div style="color: var(--text-muted); font-size: 12px; margin-top: 4px;">Supported formats: .pdf, .docx (Max 50MB per file)</div>
+            <input type="file" id="file-input" multiple accept=".pdf,.docx" style="display: none;">
+            <button class="btn btn-secondary btn-sm" style="margin-top: 14px;" onclick="document.getElementById('file-input').click()">Browse Files</button>
+          </div>
+          <div class="progress-bar-container" id="progress-container" style="display: none;">
+            <div class="progress-bar" id="upload-progress-bar"></div>
+          </div>
+          <div id="upload-status-text" style="font-size: 12px; color: var(--text-muted); margin-top: 6px; text-align: center;"></div>
+        </div>
+
+        <!-- Filter & Search Toolbar -->
+        <div class="card" style="margin-bottom: 20px; padding: 14px 20px;">
+          <div class="document-toolbar" style="display: flex; gap: 16px; align-items: center; justify-content: space-between;">
+            <div class="document-filter-group" style="display: flex; gap: 12px; align-items: center; flex-grow: 1; max-width: 500px;">
+              <input type="text" id="search-input" class="form-control" placeholder="Search documents by title...">
+              <select id="status-filter" class="form-control" style="width: 160px;">
+                <option value="">All Statuses</option>
+                <option value="indexed">Indexed</option>
+                <option value="processing">Processing</option>
+                <option value="pending">Pending</option>
+                <option value="failed">Failed</option>
+              </select>
+            </div>
+            <button class="btn btn-secondary btn-sm" id="refresh-docs-btn">🔄 Refresh</button>
+          </div>
+        </div>
+
+        <!-- Documents Table -->
+        <div class="card">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Title & Filename</th>
+                  <th>Type</th>
+                  <th>Size</th>
+                  <th>Pages</th>
+                  <th>Chunks</th>
+                  <th>Status</th>
+                  <th>Uploaded</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="documents-tbody">
+                <tr><td colspan="8" style="text-align: center; color: var(--text-muted);">Loading documents...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Document Details & Chunks Modal -->
+  <div class="modal-backdrop" id="details-modal">
+    <div class="modal-card" style="max-width: 750px;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modal-doc-title">Document Inspection</h3>
+        <button class="modal-close" onclick="closeModal('details-modal')">&times;</button>
+      </div>
+      <div id="modal-doc-body">
+        <p>Loading document details...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Document Permissions Modal -->
+  <div class="modal-backdrop" id="permissions-modal">
+    <div class="modal-card" style="max-width: 500px;">
+      <div class="modal-header">
+        <h3 class="modal-title">Access Permissions</h3>
+        <button class="modal-close" onclick="closeModal('permissions-modal')">&times;</button>
+      </div>
+      <div id="permissions-body">
+        <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">
+          By default, internal documents without explicit restrictions are readable by all authenticated organizational users.
+        </p>
+        <div id="existing-perms-list" style="margin-bottom: 16px;"></div>
+        <div class="form-group">
+          <label class="form-label">Assign Explicit Permission to Role</label>
+          <div style="display: flex; gap: 8px;">
+            <select id="perm-role-select" class="form-control">
+              <option value="">Select Role...</option>
+            </select>
+            <button class="btn btn-primary btn-sm" id="add-role-perm-btn">Grant</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { api, showToast, confirmDialog, promptDialog, escapeHtml } from '/assets/js/api.js';
+    import { checkAuth, logout } from '/assets/js/auth.js';
+
+    let currentSelectedDocId = null;
+
+    window.closeModal = function(id) {
+      document.getElementById(id).classList.remove('open');
+    };
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      const user = await checkAuth('admin');
+      if (!user) return;
+
+      document.getElementById('logout-btn').addEventListener('click', logout);
+
+      const dropzone = document.getElementById('dropzone');
+      const fileInput = document.getElementById('file-input');
+      const searchInput = document.getElementById('search-input');
+      const statusFilter = document.getElementById('status-filter');
+      const refreshBtn = document.getElementById('refresh-docs-btn');
+
+      // Drag & Drop handlers
+      ['dragenter', 'dragover'].forEach(name => {
+        dropzone.addEventListener(name, (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+      });
+      ['dragleave', 'drop'].forEach(name => {
+        dropzone.addEventListener(name, (e) => { e.preventDefault(); dropzone.classList.remove('dragover'); });
+      });
+
+      dropzone.addEventListener('drop', (e) => {
+        const files = e.dataTransfer.files;
+        if (files.length) handleUpload(files);
+      });
+
+      fileInput.addEventListener('change', () => {
+        if (fileInput.files.length) handleUpload(fileInput.files);
+      });
+
+      async function handleUpload(files) {
+        if (!files || files.length === 0) return;
+
+        // Validation checks
+        const allowedExtensions = ['.pdf', '.docx'];
+        const maxSizeBytes = 50 * 1024 * 1024; // 50MB
+
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+          if (!allowedExtensions.includes(ext)) {
+            showToast(`Unsupported format: '${file.name}'. Only PDF (.pdf) and Word (.docx) files are supported.`, 'error');
+            fileInput.value = '';
+            return;
+          }
+          if (file.size === 0) {
+            showToast(`File '${file.name}' is empty (0 bytes) and cannot be processed.`, 'error');
+            fileInput.value = '';
+            return;
+          }
+          if (file.size > maxSizeBytes) {
+            showToast(`File '${file.name}' exceeds the 50MB maximum limit (${formatBytes(file.size)}).`, 'error');
+            fileInput.value = '';
+            return;
+          }
+        }
+
+        // Asking for confirmation if batch uploading multiple files
+        if (files.length > 3) {
+          const confirmed = await confirmDialog({
+            title: 'Batch Document Ingestion',
+            message: `You are about to upload ${files.length} documents. The ingestion pipeline will extract text, chunk content, and generate vector embeddings for each document. Do you wish to proceed?`,
+            confirmText: `Upload & Index (${files.length} files)`
+          });
+          if (!confirmed) {
+            fileInput.value = '';
+            return;
+          }
+        }
+
+        const formData = new FormData();
+        for (let i = 0; i < files.length; i++) {
+          formData.append('files', files[i]);
+        }
+
+        const progressContainer = document.getElementById('progress-container');
+        const progressBar = document.getElementById('upload-progress-bar');
+        const statusText = document.getElementById('upload-status-text');
+
+        progressContainer.style.display = 'block';
+        progressBar.style.width = '30%';
+        statusText.innerText = `Uploading ${files.length} document(s)...`;
+
+        try {
+          progressBar.style.width = '60%';
+          await api.post('/admin/documents/upload', formData);
+          progressBar.style.width = '100%';
+          statusText.innerText = 'Upload successful! Ingestion pipeline started.';
+          showToast(`Successfully uploaded ${files.length} document(s). Processing queued.`, 'success');
+          setTimeout(() => {
+            progressContainer.style.display = 'none';
+            progressBar.style.width = '0%';
+            statusText.innerText = '';
+            fileInput.value = '';
+            loadDocuments();
+          }, 1500);
+        } catch (err) {
+          progressContainer.style.display = 'none';
+          progressBar.style.width = '0%';
+          statusText.innerText = '';
+          showToast('Upload failed: ' + err.message, 'error');
+        }
+      }
+
+      async function loadDocuments() {
+        try {
+          const params = new URLSearchParams();
+          if (statusFilter.value) params.append('status_filter', statusFilter.value);
+          if (searchInput.value) params.append('search', searchInput.value);
+
+          const docs = await api.get(`/admin/documents?${params.toString()}`);
+          const tbody = document.getElementById('documents-tbody');
+
+          if (docs.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 24px;">No documents found matching criteria.</td></tr>`;
+            return;
+          }
+
+          tbody.innerHTML = docs.map(d => `
+            <tr>
+              <td>
+                <div style="font-weight: 600; color: var(--text-main);">${escapeHtml(d.title)}</div>
+                <div style="font-size: 11px; color: var(--text-muted);">${escapeHtml(d.filename)}</div>
+              </td>
+              <td><span class="badge">${d.file_type.toUpperCase()}</span></td>
+              <td>${formatBytes(d.file_size)}</td>
+              <td>${d.page_count}</td>
+              <td>${d.chunk_count}</td>
+              <td>
+                <span class="badge badge-${d.status}">${d.status}</span>
+                ${d.error_message ? `<div style="font-size: 11px; color: var(--danger); margin-top: 2px;" title="${escapeHtml(d.error_message)}">⚠️ Error</div>` : ''}
+              </td>
+              <td><small>${new Date(d.created_at).toLocaleDateString()}</small></td>
+              <td>
+                <div style="display: flex; gap: 6px;">
+                  <button class="btn btn-secondary btn-sm" onclick="window.viewDocDetails(${d.id})" title="View Details">🔍</button>
+                  <button class="btn btn-secondary btn-sm" onclick="window.managePermissions(${d.id})" title="Permissions">🔒</button>
+                  <button class="btn btn-secondary btn-sm" onclick="window.reindexDoc(${d.id})" title="Re-index">🔄</button>
+                  <a href="/api/admin/documents/${d.id}/download" target="_blank" class="btn btn-secondary btn-sm" title="Download">⬇</a>
+                  <button class="btn btn-danger btn-sm" onclick="window.deleteDoc(${d.id}, '${escapeHtml(d.title)}')" title="Delete">🗑</button>
+                </div>
+              </td>
+            </tr>
+          `).join('');
+        } catch (err) {
+          showToast('Failed to load documents: ' + err.message, 'error');
+        }
+      }
+
+      window.viewDocDetails = async function(id) {
+        currentSelectedDocId = id;
+        const modal = document.getElementById('details-modal');
+        const body = document.getElementById('modal-doc-body');
+        modal.classList.add('open');
+        body.innerHTML = '<p>Loading document details & chunks...</p>';
+
+        try {
+          const doc = await api.get(`/admin/documents/${id}`);
+          document.getElementById('modal-doc-title').innerText = `${doc.title} (${doc.filename})`;
+
+          let chunksHtml = '<p style="color: var(--text-muted); font-size: 13px;">No chunks generated yet.</p>';
+          if (doc.chunks && doc.chunks.length > 0) {
+            chunksHtml = doc.chunks.map(c => `
+              <div style="background: #f8fafc; border: 1px solid var(--border); border-radius: 6px; padding: 10px; margin-bottom: 8px;">
+                <div style="display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">
+                  <span><strong>Chunk #${c.chunk_index + 1}</strong> ${c.page_number ? `| Page ${c.page_number}` : ''} ${c.section_title ? `| Section: ${c.section_title}` : ''}</span>
+                  <span>${c.token_count} tokens</span>
+                </div>
+                <div style="font-size: 13px; font-family: monospace; white-space: pre-wrap; color: var(--text-main);">${escapeHtml(c.content.slice(0, 300))}${c.content.length > 300 ? '...' : ''}</div>
+              </div>
+            `).join('');
+          }
+
+          let jobHtml = '';
+          if (doc.latest_job) {
+            jobHtml = `
+              <div style="background: #f1f5f9; padding: 12px; border-radius: 8px; margin-bottom: 16px; font-size: 12px;">
+                <div><strong>Pipeline Status:</strong> ${doc.latest_job.status} (${doc.latest_job.progress_percent}%) | <strong>Stage:</strong> ${doc.latest_job.stage}</div>
+                ${doc.latest_job.logs ? `<div style="margin-top: 4px; color: var(--text-muted);">${escapeHtml(doc.latest_job.logs)}</div>` : ''}
+              </div>
+            `;
+          }
+
+          body.innerHTML = `
+            ${jobHtml}
+            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; font-size: 13px;">
+              <div><strong>Format:</strong> ${doc.file_type.toUpperCase()}</div>
+              <div><strong>Pages:</strong> ${doc.page_count}</div>
+              <div><strong>Chunks:</strong> ${doc.chunk_count}</div>
+              <div><strong>Size:</strong> ${formatBytes(doc.file_size)}</div>
+            </div>
+            <h4 style="font-size: 14px; margin-bottom: 8px;">Chunk Excerpts (First ${Math.min(doc.chunks.length, 50)})</h4>
+            <div style="max-height: 380px; overflow-y: auto;">
+              ${chunksHtml}
+            </div>
+          `;
+        } catch (err) {
+          body.innerHTML = `<p style="color: var(--danger);">Failed to load details: ${err.message}</p>`;
+        }
+      };
+
+      window.managePermissions = async function(id) {
+        currentSelectedDocId = id;
+        const modal = document.getElementById('permissions-modal');
+        modal.classList.add('open');
+
+        // Load roles
+        try {
+          const roles = await api.get('/admin/roles');
+          const select = document.getElementById('perm-role-select');
+          select.innerHTML = '<option value="">Select Role...</option>' + roles.map(r => `<option value="${r.id}">${r.name.toUpperCase()} (${r.description})</option>`).join('');
+
+          // Load current doc perms
+          const perms = await api.get(`/admin/documents/${id}/permissions`);
+          const listEl = document.getElementById('existing-perms-list');
+          if (perms.length === 0) {
+            listEl.innerHTML = '<div style="font-size: 12px; color: var(--text-muted); background: #f8fafc; padding: 8px; border-radius: 6px;">No restrictions. Document is public to all internal users.</div>';
+          } else {
+            listEl.innerHTML = perms.map(p => `
+              <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid var(--border); font-size: 13px;">
+                <span>Role ID: ${p.role_id || 'User'} | Level: ${p.permission_level}</span>
+                <button class="btn btn-danger btn-sm" onclick="window.deletePerm(${id}, ${p.id})">Revoke</button>
+              </div>
+            `).join('');
+          }
+        } catch (err) {
+          showToast('Failed to load permissions: ' + err.message, 'error');
+        }
+      };
+
+      document.getElementById('add-role-perm-btn').addEventListener('click', async () => {
+        const roleId = document.getElementById('perm-role-select').value;
+        if (!roleId) return showToast('Please select a role', 'warning');
+        try {
+          await api.post(`/admin/documents/${currentSelectedDocId}/permissions`, {
+            document_id: currentSelectedDocId,
+            role_id: parseInt(roleId),
+            permission_level: 'read'
+          });
+          showToast('Permission granted.', 'success');
+          window.managePermissions(currentSelectedDocId);
+        } catch (e) {
+          showToast(e.message, 'error');
+        }
+      });
+
+      window.deletePerm = async function(docId, permId) {
+        try {
+          await api.delete(`/admin/documents/${docId}/permissions/${permId}`);
+          showToast('Permission revoked.', 'success');
+          window.managePermissions(docId);
+        } catch (e) {
+          showToast(e.message, 'error');
+        }
+      };
+
+      window.reindexDoc = async function(id) {
+        const confirmed = await confirmDialog({
+          title: 'Re-index Document',
+          message: 'This will re-run text extraction and vector embedding generation for this document. Any existing chunks will be replaced. Proceed?',
+          confirmText: 'Re-index'
+        });
+        if (!confirmed) return;
+        try {
+          await api.post(`/admin/documents/${id}/reindex`, {});
+          showToast('Re-indexing pipeline initiated.', 'success');
+          loadDocuments();
+        } catch (err) {
+          showToast('Re-index failed: ' + err.message, 'error');
+        }
+      };
+
+      window.deleteDoc = async function(id, title) {
+        const confirmed = await confirmDialog({
+          title: 'Delete Document',
+          message: `Are you sure you want to permanently delete "${title}"?\n\nThis will also remove all extracted chunks and vector embeddings associated with this document from the knowledge base. This action cannot be undone.`,
+          confirmText: 'Delete Document',
+          danger: true
+        });
+        if (!confirmed) return;
+        try {
+          await api.delete(`/admin/documents/${id}`);
+          showToast(`Document '${title}' deleted successfully.`, 'success');
+          loadDocuments();
+        } catch (err) {
+          showToast('Delete failed: ' + err.message, 'error');
+        }
+      };
+
+      searchInput.addEventListener('input', debounce(loadDocuments, 300));
+      statusFilter.addEventListener('change', loadDocuments);
+      refreshBtn.addEventListener('click', loadDocuments);
+
+      loadDocuments();
+      // Poll every 10 seconds to update status of processing documents
+      setInterval(loadDocuments, 10000);
+    });
+
+    function formatBytes(bytes) {
+      if (!bytes || bytes === 0) return '0 B';
+      const k = 1024;
+      const sizes = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    }
+
+    function debounce(func, delay) {
+      let timer;
+      return (...args) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => func(...args), delay);
+      };
+    }
+  </script>
+</body>
+</html>

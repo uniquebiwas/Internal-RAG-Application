@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Virtual Environment
+.venv/
+venv/
+ENV/
+env/
+
+# Environment Variables
+.env
+.env.local
+
+# Databases & SQLite
+*.db
+*.sqlite3
+*.db-journal
+
+# Testing & Coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Logs
+*.log
+
+# Document storage (keep directory structure)
+storage/documents/*
+!storage/documents/.gitkeep
+
+# OS generated
+.DS_Store
+Thumbs.db

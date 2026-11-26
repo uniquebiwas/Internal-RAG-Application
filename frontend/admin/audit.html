@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Security Audit Logs – Enterprise RAG</title>
+  <link rel="stylesheet" href="/assets/css/styles.css?v=responsive-1">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo-badge">AI</div>
+        <div>
+          <div class="sidebar-title">Enterprise RAG</div>
+          <div class="sidebar-subtitle">Administration Portal</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a href="/admin/index.html" class="nav-item">📊 Overview</a>
+        <a href="/admin/documents.html" class="nav-item">📄 Documents</a>
+        <a href="/admin/users.html" class="nav-item">👥 Users & Roles</a>
+        <a href="/admin/ai-settings.html" class="nav-item">⚙️ AI Configuration</a>
+        <a href="/admin/audit.html" class="nav-item active">🛡️ Audit Logs</a>
+        <div style="height: 1px; background: #1e293b; margin: 8px 0;"></div>
+        <a href="/chat" class="nav-item">💬 Switch to User Chat</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-profile">
+          <div class="user-avatar" id="user-profile-avatar">AD</div>
+          <div class="user-meta">
+            <div class="name" id="user-profile-name">Admin User</div>
+            <div class="role" id="user-profile-role">ADMINISTRATOR</div>
+          </div>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="logout-btn" title="Logout">🚪</button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <h1 class="topbar-title">Compliance & Security Audit Trail</h1>
+        <div class="topbar-actions">
+          <button class="btn btn-secondary btn-sm" id="refresh-audit-btn">🔄 Refresh</button>
+        </div>
+      </header>
+
+      <main class="content-area">
+        <!-- Filter Toolbar -->
+        <div class="card" style="margin-bottom: 20px; padding: 14px 20px;">
+          <div style="display: flex; gap: 16px; align-items: center;">
+            <select id="action-filter" class="form-control" style="max-width: 260px;">
+              <option value="">All Security Actions</option>
+              <option value="LOGIN_SUCCESS">LOGIN_SUCCESS</option>
+              <option value="LOGIN_FAILED">LOGIN_FAILED</option>
+              <option value="UPLOAD_DOCUMENT">UPLOAD_DOCUMENT</option>
+              <option value="DELETE_DOCUMENT">DELETE_DOCUMENT</option>
+              <option value="REINDEX_DOCUMENT">REINDEX_DOCUMENT</option>
+              <option value="CREATE_USER">CREATE_USER</option>
+              <option value="UPDATE_USER">UPDATE_USER</option>
+              <option value="RESET_PASSWORD">RESET_PASSWORD</option>
+              <option value="UPDATE_AI_CONFIG">UPDATE_AI_CONFIG</option>
+              <option value="QUERY_RAG">QUERY_RAG</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Audit Table -->
+        <div class="card">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Action</th>
+                  <th>Actor (User)</th>
+                  <th>Target Resource</th>
+                  <th>IP Address</th>
+                  <th>Event Details</th>
+                </tr>
+              </thead>
+              <tbody id="audit-tbody">
+                <tr><td colspan="6" style="text-align: center; color: var(--text-muted);">Loading audit logs...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script type="module">
+    import { api, showToast } from '/assets/js/api.js';
+    import { checkAuth, logout } from '/assets/js/auth.js';
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      const user = await checkAuth('admin');
+      if (!user) return;
+
+      document.getElementById('logout-btn').addEventListener('click', logout);
+
+      async function loadAuditLogs() {
+        try {
+          const action = document.getElementById('action-filter').value;
+          const endpoint = action ? `/admin/audit-logs?action=${encodeURIComponent(action)}` : '/admin/audit-logs';
+          const logs = await api.get(endpoint);
+
+          const tbody = document.getElementById('audit-tbody');
+          if (logs.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 24px;">No audit records found.</td></tr>`;
+            return;
+          }
+
+          tbody.innerHTML = logs.map(l => `
+            <tr>
+              <td><small>${new Date(l.created_at).toLocaleString()}</small></td>
+              <td><span class="badge ${getActionBadgeClass(l.action)}">${l.action}</span></td>
+              <td><small>${escapeHtml(l.user_email || 'Anonymous')}</small></td>
+              <td><small>${l.resource_type}${l.resource_id ? ` #${l.resource_id}` : ''}</small></td>
+              <td><small style="font-family: monospace;">${escapeHtml(l.ip_address || 'N/A')}</small></td>
+              <td style="max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                <small title="${escapeHtml(l.details || '')}">${escapeHtml(l.details || '-')}</small>
+              </td>
+            </tr>
+          `).join('');
+        } catch (err) {
+          showToast('Failed to load audit logs: ' + err.message, 'error');
+        }
+      }
+
+      function getActionBadgeClass(action) {
+        if (action.includes('FAILED') || action.includes('DELETE')) return 'badge-danger';
+        if (action.includes('SUCCESS') || action.includes('CREATE')) return 'badge-success';
+        if (action.includes('UPLOAD') || action.includes('CONFIG')) return 'badge-processing';
+        return '';
+      }
+
+      function escapeHtml(str) {
+        if (!str) return '';
+        return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      document.getElementById('action-filter').addEventListener('change', loadAuditLogs);
+      document.getElementById('refresh-audit-btn').addEventListener('click', loadAuditLogs);
+
+      loadAuditLogs();
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: internal_rag_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-rag_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rag_password}
+      POSTGRES_DB: ${POSTGRES_DB:-internal_rag_db}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-rag_user} -d ${POSTGRES_DB:-internal_rag_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: internal_rag_app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${PORT:-8000}:8000"
+    # All application configuration is loaded from .env (see .env.example).
+    env_file:
+      - .env
+    # Only container-specific values are set here; `environment` overrides
+    # env_file, and these are composed from the POSTGRES_* variables because
+    # env_file values are literal (no ${VAR} interpolation inside .env).
+    environment:
+      APP_ENV: production
+      DEBUG: "False"
+      PORT: "8000"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-rag_user}:${POSTGRES_PASSWORD:-rag_password}@postgres:5432/${POSTGRES_DB:-internal_rag_db}
+      STORAGE_DIR: /app/storage/documents
+      FIRST_ADMIN_PASSWORD: ${FIRST_ADMIN_PASSWORD:?Set a unique FIRST_ADMIN_PASSWORD of at least 16 characters in .env}
+    volumes:
+      - docstorage:/app/storage/documents
+
+volumes:
+  pgdata:
+  docstorage:
