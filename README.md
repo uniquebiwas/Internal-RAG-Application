@@ -32,6 +32,7 @@ A production-grade, secure, web-based Retrieval-Augmented Generation (RAG) platf
 ### 💬 2. Standard User Portal
 - **Modern SaaS Interface**: ChatGPT-inspired clean, responsive desktop and mobile interface.
 - **Conversational Memory**: Multi-turn contextual chat sessions with automatic title generation, search, pin, rename, and deletion.
+- **Context-aware follow-ups**: Retrieval includes recent user questions for short corrections and follow-ups, without using prior assistant claims as search evidence.
 - **Verifiable Source Citations**:
   - Every factual answer is linked directly to the referenced document.
   - Clickable citation cards displaying document title, filename, exact page number, section heading, similarity match percentage, and raw excerpt.
@@ -40,8 +41,9 @@ A production-grade, secure, web-based Retrieval-Augmented Generation (RAG) platf
   - Public, time-sensitive questions can use Gemini Google Search grounding with linked external sources. Internal-policy and candidate/personnel queries are excluded from this web-search path.
   - Gemini Search grounding may incur separate Google API charges; review current Gemini pricing and quotas before enabling it broadly.
   - Candidate/job-fit answers give a qualified assessment when documented experience supports one and identify important unknowns rather than claiming a guaranteed or "perfect" fit.
+  - Deployment and operational procedures must preserve exact documented commands and details; missing links, credentials, filenames, or steps are identified rather than guessed.
 - **Feedback & Export**:
-  - One-click copy answer to clipboard.
+  - One-click copy answer or code blocks to clipboard, with a compatibility fallback when browser clipboard permissions are unavailable.
   - Thumbs up / Thumbs down feedback submission with optional comments.
 
 ### 🏢 3. Organization Tenancy Foundation
@@ -98,6 +100,15 @@ A production-grade, secure, web-based Retrieval-Augmented Generation (RAG) platf
    The container applies Alembic upgrades once before starting its Uvicorn workers. Existing
    records are assigned to a `Default Organization`; back up the PostgreSQL volume before
    upgrading an existing deployment.
+
+   The `app` service loads all runtime configuration from `.env` via `env_file` (see
+   `.env.example`). Only container-specific values are set in `docker-compose.yml` itself:
+   `DATABASE_URL` is composed to point at the `postgres` service host, `STORAGE_DIR` points at
+   the container path, `PORT` is fixed to the internal `8000`, and `APP_ENV`/`DEBUG` are forced
+   to production values. `FIRST_ADMIN_PASSWORD` is still required — Compose fails fast with a
+   clear error if it is missing from `.env`. Optional `POSTGRES_USER`, `POSTGRES_PASSWORD`,
+   `POSTGRES_DB`, and `POSTGRES_PORT` variables in `.env` customize the database container and
+   the composed `DATABASE_URL`.
 
 4. **Access the application**:
    - **User Chat Portal**: [http://localhost:8000/](http://localhost:8000/)

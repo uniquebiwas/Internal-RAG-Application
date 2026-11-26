@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Internal AI Knowledge Assistant</title>
-  <link rel="stylesheet" href="/assets/css/styles.css?v=responsive-1">
+  <link rel="stylesheet" href="/assets/css/styles.css?v=rag-fix-1">
   <!-- marked.js for proper markdown rendering -->
   <script src="https://cdn.jsdelivr.net/npm/marked@9.1.6/marked.min.js"></script>
   <!-- highlight.js for code syntax highlighting -->
@@ -754,6 +754,18 @@
       box-shadow: 0 20px 60px rgba(0,0,0,0.3);
     }
 
+    .login-error {
+      display: none;
+      margin: 0 0 14px;
+      padding: 10px 12px;
+      border: 1px solid #fecaca;
+      border-radius: 8px;
+      background: #fef2f2;
+      color: #b91c1c;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
     .auth-logo {
       background: linear-gradient(135deg, #4f46e5, #0ea5e9);
       color: #fff;
@@ -800,6 +812,7 @@
       </div>
 
       <form id="login-form">
+        <div id="login-error" class="login-error" role="alert" aria-live="polite"></div>
         <div class="form-group">
           <label class="form-label">Email Address</label>
           <input type="email" id="login-email" class="form-control" required placeholder="you@enterprise.internal" autocomplete="username">
@@ -965,6 +978,29 @@
     // ── State ────────────────────────────────────────────
     let currentConversationId = null;
     let currentUser = null;
+    const assistantAnswers = new Map();
+
+    async function copyTextToClipboard(text) {
+      if (navigator.clipboard && window.isSecureContext) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return;
+        } catch (error) {
+          // Use the selection-based fallback when clipboard permissions are unavailable.
+        }
+      }
+
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      const copied = document.execCommand('copy');
+      textarea.remove();
+      if (!copied) throw new Error('Clipboard access is unavailable.');
+    }
 
     // ── Global helpers ───────────────────────────────────
     window.closeModal = function(id) {
@@ -974,8 +1010,10 @@
     window.copyCodeBlock = function(id) {
       const el = document.getElementById(id);
       if (!el) return;
-      navigator.clipboard.writeText(el.innerText).then(() => {
+      copyTextToClipboard(el.innerText).then(() => {
         showToast('Code copied to clipboard.', 'success');
+      }).catch(() => {
+        showToast('Could not copy code to clipboard.', 'error');
       });
     };
 
@@ -1004,6 +1042,9 @@
         const email = document.getElementById('login-email').value.trim();
         const pwd   = document.getElementById('login-password').value;
         const btn   = document.getElementById('login-submit-btn');
+        const errorEl = document.getElementById('login-error');
+        errorEl.style.display = 'none';
+        errorEl.textContent = '';
 
         if (!email || !pwd) {
           showToast('Please enter both email and password.', 'warning');
@@ -1028,7 +1069,17 @@
         } catch (err) {
           btn.disabled  = false;
           btn.innerText = 'Sign In';
+          errorEl.textContent = err.status === 401
+            ? 'Email or password is incorrect. Please try again.'
+            : (err.message || 'Unable to sign in. Please try again.');
+          errorEl.style.display = 'block';
         }
+      });
+
+      document.getElementById('login-form').addEventListener('input', () => {
+        const errorEl = document.getElementById('login-error');
+        errorEl.style.display = 'none';
+        errorEl.textContent = '';
       });
 
       // ── Init App ────────────────────────────────────────
@@ -1319,6 +1370,8 @@
           `;
         }
 
+        assistantAnswers.set(msg.id, msg.content || '');
+
         // Citations
         let citationsHtml = '';
         if (msg.citations && msg.citations.length > 0) {
@@ -1400,7 +1453,7 @@
                   👎 Inaccurate
                 </button>
                 <button class="action-btn" id="copy-btn-${msg.id}"
-                        onclick="window.copyAnswer(${msg.id}, ${JSON.stringify(msg.content).replace(/'/g, '&apos;')})">
+                        onclick="window.copyAnswer(${msg.id})">
                   📋 Copy
                 </button>
               </div>
@@ -1467,8 +1520,13 @@ ${escapeHtml(citation.snippet || 'No excerpt available.')}
       };
 
       // ── Copy Answer ─────────────────────────────────────
-      window.copyAnswer = function(msgId, text) {
-        navigator.clipboard.writeText(text).then(() => {
+      window.copyAnswer = function(msgId) {
+        const text = assistantAnswers.get(msgId);
+        if (text === undefined) {
+          showToast('Could not find the answer to copy.', 'error');
+          return;
+        }
+        copyTextToClipboard(text).then(() => {
           showToast('Answer copied to clipboard.', 'success');
           const btn = document.getElementById('copy-btn-' + msgId);
           if (btn) {

@@ -12,10 +12,6 @@ export async function login(email, password) {
     localStorage.setItem('current_user', JSON.stringify(data.user));
     return data.user;
   } catch (err) {
-    showToast(
-      err.status === 401 ? 'Email or password is incorrect. Please try again.' : err.message,
-      'error'
-    );
     throw err;
   }
 }

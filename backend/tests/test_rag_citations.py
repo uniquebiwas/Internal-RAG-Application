@@ -7,6 +7,7 @@ from backend.app.services.embedding_service import deterministic_fallback_embedd
 from backend.app.services.rag_service import (
     RAGService,
     is_organization_specific_query,
+    is_follow_up_query,
     is_public_current_query,
 )
 from backend.app.services.retrieval_service import RetrievalService
@@ -45,6 +46,65 @@ def test_rag_without_documents_uses_labeled_general_knowledge(db_session, monkey
     assert "connects customer needs" in assistant_msg.content
     assert any("Do not invent company policies" in message["content"] for message in llm_messages)
     assert len(assistant_msg.citations) == 0
+
+
+def test_rag_follow_up_retrieval_uses_prior_user_question_not_assistant_answer(db_session, monkeypatch):
+    user = db_session.query(User).filter(User.email == "test_user@enterprise.internal").first()
+    conv = Conversation(
+        organization_id=user.organization_id,
+        user_id=user.id,
+        title="NKP deployment",
+    )
+    db_session.add(conv)
+    db_session.flush()
+    db_session.add_all([
+        Message(
+            conversation_id=conv.id,
+            role="user",
+            content="How do I deploy the NKP v2.18.0 airgapped bundle?",
+        ),
+        Message(
+            conversation_id=conv.id,
+            role="assistant",
+            content="Use this unverified download URL and default password.",
+        ),
+    ])
+    db_session.commit()
+    captured = {}
+
+    def retrieve_follow_up(self, **kwargs):
+        captured.update(kwargs)
+        return []
+
+    monkeypatch.setattr(
+        "backend.app.services.rag_service.RetrievalService.retrieve_context",
+        retrieve_follow_up,
+    )
+    def generate_fallback(self, messages):
+        captured["fallback_prompt"] = messages[0]["content"]
+        return "The requested deployment procedure is not available."
+
+    monkeypatch.setattr(
+        "backend.app.services.rag_service.LLMService.generate_chat_response",
+        generate_fallback,
+    )
+
+    RAGService.answer_question(
+        db=db_session,
+        conversation_id=conv.id,
+        user_message="That is not accurate. Download the bundle on the bastion, then push it; give every step.",
+        user=user,
+    )
+
+    assert "NKP v2.18.0 airgapped bundle" in captured["query"]
+    assert "Download the bundle on the bastion" in captured["query"]
+    assert "unverified download URL" not in captured["query"]
+    assert "do not invent commands, links, credentials, filenames" in captured["fallback_prompt"]
+
+
+def test_follow_up_detection_does_not_mix_unrelated_standalone_questions():
+    assert is_follow_up_query("This is not accurate; give me the full steps.")
+    assert not is_follow_up_query("What is the current process for deploying NKP?")
 
 
 def test_rag_retries_with_general_guidance_when_retrieved_context_is_insufficient(db_session, monkeypatch):
